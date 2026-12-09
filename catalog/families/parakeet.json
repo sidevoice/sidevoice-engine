@@ -99,6 +99,87 @@
           }
         }
       ]
+    },
+    {
+      "id": "parakeet-ultra",
+      "capabilities": [
+        "stt"
+      ],
+      "parameters_m": 600,
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es",
+        "it",
+        "pt",
+        "ru",
+        "uk",
+        "hr",
+        "sl",
+        "lv",
+        "lt",
+        "et",
+        "fi",
+        "sv",
+        "da",
+        "nl",
+        "pl",
+        "cs",
+        "sk",
+        "hu",
+        "ro",
+        "bg",
+        "el",
+        "mt"
+      ],
+      "license": "CC-BY-4.0",
+      "builds": [
+        {
+          "id": "parakeet-ultra/sherpa-onnx-int8",
+          "backend": "sherpa-onnx",
+          "precision": "int8",
+          "files": [
+            {
+              "key": "transducer.encoder",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+              "archive_path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/encoder.int8.onnx",
+              "sha256": "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09",
+              "bytes": 487134290,
+              "mutable": true
+            },
+            {
+              "key": "transducer.decoder",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+              "archive_path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/decoder.int8.onnx",
+              "sha256": "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09",
+              "bytes": 487134290,
+              "mutable": true
+            },
+            {
+              "key": "transducer.joiner",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+              "archive_path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/joiner.int8.onnx",
+              "sha256": "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09",
+              "bytes": 487134290,
+              "mutable": true
+            },
+            {
+              "key": "tokens",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+              "archive_path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/tokens.txt",
+              "sha256": "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09",
+              "bytes": 487134290,
+              "mutable": true
+            }
+          ],
+          "memory": {
+            "mb": 610,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          }
+        }
+      ]
     }
   ]
 }
