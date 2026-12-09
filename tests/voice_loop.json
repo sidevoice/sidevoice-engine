@@ -45,14 +45,22 @@
       "parakeet-tdt-0.6b-v3/sherpa-onnx-int8",
       "parakeet-ultra/sherpa-onnx-int8",
       "parakeet-tdt-0.6b-v2/sherpa-onnx-int8",
-      "parakeet-tdt_ctc-110m/sherpa-onnx-int8"
+      "parakeet-tdt_ctc-110m/sherpa-onnx-int8",
+      "whisper-medium/sherpa-onnx-int8",
+      "whisper-medium/whisper-cpp-q5_0",
+      "whisper-large-v3-turbo/whisper-cpp-q8_0",
+      "whisper-distil-large-v3.5/sherpa-onnx-int8",
+      "whisper-distil-large-v3.5/whisper-cpp-fp16"
     ],
     "es": [
       "whisper-base/sherpa-onnx-int8",
       "whisper-base/whisper-cpp-q5_1",
       "fastconformer-es-large/sherpa-onnx-int8",
       "parakeet-tdt-0.6b-v3/sherpa-onnx-int8",
-      "parakeet-ultra/sherpa-onnx-int8"
+      "parakeet-ultra/sherpa-onnx-int8",
+      "whisper-medium/sherpa-onnx-int8",
+      "whisper-medium/whisper-cpp-q5_0",
+      "whisper-large-v3-turbo/whisper-cpp-q8_0"
     ]
   },
   "end_of_turn": {

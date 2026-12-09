@@ -117,6 +117,19 @@ struct Row {
     heard: Result<String>,
 }
 
+/// One thing to be heard by its language's speech-to-text builds: a sentence a text-to-speech build said, or a clip; or
+/// a sentence that could not be said, which is its own row.
+enum Heard {
+    Said {
+        what: String,
+        language: String,
+        said: String,
+        samples: Vec<f32>,
+        rate: u32,
+    },
+    Failed(Row),
+}
+
 /// One clip heard by one voice activity detector: where the clip lies in what it heard, the speech it found, in seconds,
 /// and the verdict.
 struct Detection {
@@ -152,14 +165,11 @@ fn run() -> Result<()> {
     let caps = fetcher.capabilities();
     let platform = format!("{} {}", caps.os, caps.arch);
 
-    let mut rows = Vec::new();
+    // What is to be heard, in the order of the report's rows: first everything is said (and the clips fetched), then
+    // each listener is loaded once, hears all of it, and is dropped before the next one loads, so that only one
+    // speech-to-text model is in memory at a time.
+    let mut heard = Vec::new();
     let mut loaded_on = BTreeMap::new();
-    let mut listeners: BTreeMap<String, LocalModel> = BTreeMap::new();
-    for build in plan.stt.values().flatten() {
-        if !listeners.contains_key(build) {
-            listeners.insert(build.clone(), load(&engine, build, &mut loaded_on)?);
-        }
-    }
     for speaker in &plan.tts {
         let loaded = load(&engine, &speaker.build, &mut loaded_on)?;
         let tts = loaded
@@ -184,7 +194,7 @@ fn run() -> Result<()> {
             let speech = match block_on(tts.speak(said, &voice, Some(tag), None)) {
                 Ok(speech) => speech,
                 Err(error) => {
-                    rows.push(failed(&what, &language, said, error.code));
+                    heard.push(Heard::Failed(failed(&what, &language, said, error.code)));
                     continue;
                 }
             };
@@ -195,10 +205,13 @@ fn run() -> Result<()> {
                 &dir.join("speech").join(name),
                 &audio::wav(&speech.samples, speech.sample_rate),
             )?;
-            let audio = (&speech.samples[..], speech.sample_rate);
-            for listener in plan.stt.get(&language).into_iter().flatten() {
-                rows.push(hear(&listeners, listener, &what, &language, said, audio));
-            }
+            heard.push(Heard::Said {
+                what,
+                language,
+                said: said.clone(),
+                samples: speech.samples,
+                rate: speech.sample_rate,
+            });
         }
     }
     let mut recorded = Vec::new();
@@ -208,18 +221,70 @@ fn run() -> Result<()> {
             wav_reader::read_wav(&bytes).map_err(|e| format!("{}: {e}", clip.url))?;
         let what = format!("clip {}", clip.url.rsplit('/').next().unwrap_or_default());
         println!("{what}: {:?}", clip.text);
-        for listener in plan.stt.get(&clip.language).into_iter().flatten() {
-            let audio = (&samples[..], rate);
-            rows.push(hear(
-                &listeners,
-                listener,
-                &what,
-                &clip.language,
-                &clip.text,
-                audio,
-            ));
-        }
+        heard.push(Heard::Said {
+            what: what.clone(),
+            language: clip.language.clone(),
+            said: clip.text.clone(),
+            samples: samples.clone(),
+            rate,
+        });
         recorded.push((what, samples, rate, clip.language.clone()));
+    }
+    // Each listener, one at a time: what it heard of each utterance, and of each clip cut mid-phrase when it is its
+    // language's first speech-to-text build (the end-of-turn rows show that).
+    let mut transcripts: BTreeMap<(usize, &str), Row> = BTreeMap::new();
+    let mut cut_says: BTreeMap<usize, String> = BTreeMap::new();
+    let mut listened = Vec::new();
+    for listener in plan.stt.values().flatten() {
+        if listened.contains(&listener) {
+            continue;
+        }
+        listened.push(listener);
+        let loaded = load(&engine, listener, &mut loaded_on)?;
+        for (index, utterance) in heard.iter().enumerate() {
+            let Heard::Said {
+                what,
+                language,
+                said,
+                samples,
+                rate,
+            } = utterance
+            else {
+                continue;
+            };
+            if plan
+                .stt
+                .get(language)
+                .is_some_and(|builds| builds.contains(listener))
+            {
+                let row = hear(&loaded, listener, what, language, said, (samples, *rate));
+                transcripts.insert((index, listener.as_str()), row);
+            }
+        }
+        for (index, (_, samples, rate, language)) in recorded.iter().enumerate() {
+            if plan.stt.get(language).and_then(|builds| builds.first()) == Some(listener) {
+                let cut_audio = end_of_turn::heard(samples, *rate, &plan.end_of_turn).1;
+                let says = loaded
+                    .as_stt()
+                    .map(|stt| block_on(stt.transcribe(&cut_audio, *rate, Some(language))))
+                    .map_or_else(
+                        || "–".to_owned(),
+                        |heard| heard.unwrap_or_else(|e| format!("`{}`", e.code)),
+                    );
+                cut_says.insert(index, says);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for (index, utterance) in heard.into_iter().enumerate() {
+        match utterance {
+            Heard::Failed(row) => rows.push(row),
+            Heard::Said { language, .. } => {
+                for listener in plan.stt.get(&language).into_iter().flatten() {
+                    rows.extend(transcripts.remove(&(index, listener.as_str())));
+                }
+            }
+        }
     }
     let mut detections = Vec::new();
     for build in &plan.vad.builds {
@@ -238,7 +303,7 @@ fn run() -> Result<()> {
         let model = loaded
             .as_end_of_turn()
             .ok_or(format!("{build}: not an end-of-turn model"))?;
-        for (what, samples, rate, language) in &recorded {
+        for (index, (what, samples, rate, language)) in recorded.iter().enumerate() {
             let (whole, cut) = end_of_turn::heard(samples, *rate, &plan.end_of_turn);
             let probability = |audio: &[f32]| {
                 block_on(model.probability(audio, *rate)).map_err(|e| format!("`{}`", e.code))
@@ -248,17 +313,11 @@ fn run() -> Result<()> {
                 (Ok(whole), Ok(cut)) => end_of_turn::judge(*whole, *cut, &plan.end_of_turn),
                 (Err(why), _) | (_, Err(why)) => Err(why.clone()),
             };
-            // What the cut clip says, as the language's first speech-to-text build hears it.
-            let cut_audio = end_of_turn::heard(samples, *rate, &plan.end_of_turn).1;
-            let listener = plan.stt.get(language).and_then(|builds| builds.first());
-            let cut_says = listener
-                .and_then(|listener| listeners.get(listener))
-                .and_then(LocalModel::as_stt)
-                .map(|stt| block_on(stt.transcribe(&cut_audio, *rate, Some(language))))
-                .map_or_else(
-                    || "–".to_owned(),
-                    |heard| heard.unwrap_or_else(|e| format!("`{}`", e.code)),
-                );
+            // What the cut clip says, as the language's first speech-to-text build heard it.
+            let cut_says = cut_says
+                .get(&index)
+                .cloned()
+                .unwrap_or_else(|| "–".to_owned());
             let pair = format!("{what} → {build}");
             let required = wanted.required.contains(language);
             println!("{pair}: whole {whole:?}, cut {cut:?} ({cut_says:?}): {verdict:?}");
@@ -520,16 +579,15 @@ fn load(
 
 /// What `listener` hears in `audio` (its samples and their rate), told the language.
 fn hear(
-    listeners: &BTreeMap<String, LocalModel>,
+    loaded: &LocalModel,
     listener: &str,
     speaker: &str,
     language: &str,
     said: &str,
     (samples, rate): (&[f32], u32),
 ) -> Row {
-    let heard = listeners
-        .get(listener)
-        .and_then(LocalModel::as_stt)
+    let heard = loaded
+        .as_stt()
         .ok_or(format!("{listener}: not loaded as speech to text"))
         .and_then(|stt| {
             block_on(stt.transcribe(samples, rate, Some(language))).map_err(|e| e.code.to_owned())

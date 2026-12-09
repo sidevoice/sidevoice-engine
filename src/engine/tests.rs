@@ -218,8 +218,10 @@ fn the_bundled_catalogue_offers_every_model_on_this_platforms_backends() {
                 "parakeet-ultra",
                 "qwen3-asr-0.6b",
                 "whisper-base",
+                "whisper-distil-large-v3.5",
                 "whisper-large-v3",
                 "whisper-large-v3-turbo",
+                "whisper-medium",
                 "whisper-small",
                 "whisper-tiny"
             ]

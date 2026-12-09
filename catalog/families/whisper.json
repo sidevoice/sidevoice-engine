@@ -1087,6 +1087,170 @@
       ]
     },
     {
+      "id": "whisper-medium",
+      "capabilities": [
+        "stt"
+      ],
+      "parameters_m": 769,
+      "languages": [
+        "en",
+        "zh",
+        "de",
+        "es",
+        "ru",
+        "ko",
+        "fr",
+        "ja",
+        "pt",
+        "tr",
+        "pl",
+        "ca",
+        "nl",
+        "ar",
+        "sv",
+        "it",
+        "id",
+        "hi",
+        "fi",
+        "vi",
+        "he",
+        "uk",
+        "el",
+        "ms",
+        "cs",
+        "ro",
+        "da",
+        "hu",
+        "ta",
+        "no",
+        "th",
+        "ur",
+        "hr",
+        "bg",
+        "lt",
+        "la",
+        "mi",
+        "ml",
+        "cy",
+        "sk",
+        "te",
+        "fa",
+        "lv",
+        "bn",
+        "sr",
+        "az",
+        "sl",
+        "kn",
+        "et",
+        "mk",
+        "br",
+        "eu",
+        "is",
+        "hy",
+        "ne",
+        "mn",
+        "bs",
+        "kk",
+        "sq",
+        "sw",
+        "gl",
+        "mr",
+        "pa",
+        "si",
+        "km",
+        "sn",
+        "yo",
+        "so",
+        "af",
+        "oc",
+        "ka",
+        "be",
+        "tg",
+        "sd",
+        "gu",
+        "am",
+        "yi",
+        "lo",
+        "uz",
+        "fo",
+        "ht",
+        "ps",
+        "tk",
+        "nn",
+        "mt",
+        "sa",
+        "lb",
+        "my",
+        "bo",
+        "tl",
+        "mg",
+        "as",
+        "tt",
+        "haw",
+        "ln",
+        "ha",
+        "ba",
+        "jv",
+        "su",
+        "yue"
+      ],
+      "languages_source": "https://raw.githubusercontent.com/openai/whisper/86098128c0b4f24f0e2aa2994de830614b474227/whisper/tokenizer.py",
+      "license": "Apache-2.0",
+      "builds": [
+        {
+          "id": "whisper-medium/sherpa-onnx-int8",
+          "backend": "sherpa-onnx",
+          "precision": "int8",
+          "memory": {
+            "mb": 1180,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          },
+          "files": [
+            {
+              "key": "whisper.encoder",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-encoder.int8.onnx",
+              "sha256": "1c54582b4d829de0089f6cb63bbbdb3bf7555398bacaf855fbecf1a84dfd193e",
+              "bytes": 374196283
+            },
+            {
+              "key": "whisper.decoder",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-decoder.int8.onnx",
+              "sha256": "595d00a338a365a7bfa0ca7f296cabc639583bef770ab6130df90f49a6412747",
+              "bytes": 571059257
+            },
+            {
+              "key": "tokens",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-tokens.txt",
+              "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+              "bytes": 816730
+            }
+          ],
+          "call_params": {
+            "language": "whisper.language"
+          }
+        },
+        {
+          "id": "whisper-medium/whisper-cpp-q5_0",
+          "backend": "whisper-cpp",
+          "precision": "q5_0",
+          "memory": {
+            "mb": 670,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          },
+          "files": [
+            {
+              "key": "model",
+              "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium-q5_0.bin",
+              "sha256": "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
+              "bytes": 539212467
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "whisper-large-v3",
       "capabilities": [
         "stt"
@@ -1532,6 +1696,24 @@
           }
         },
         {
+          "id": "whisper-large-v3-turbo/whisper-cpp-q8_0",
+          "backend": "whisper-cpp",
+          "precision": "q8_0",
+          "memory": {
+            "mb": 1090,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          },
+          "files": [
+            {
+              "key": "model",
+              "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q8_0.bin",
+              "sha256": "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
+              "bytes": 874188075
+            }
+          ]
+        },
+        {
           "id": "whisper-large-v3-turbo/transformers-js-fp16",
           "backend": "transformers-js",
           "precision": "fp16",
@@ -1649,6 +1831,70 @@
             "source": "estimated",
             "basis": "weights size + 30%"
           }
+        }
+      ]
+    },
+    {
+      "id": "whisper-distil-large-v3.5",
+      "capabilities": [
+        "stt"
+      ],
+      "parameters_m": 756,
+      "languages": [
+        "en"
+      ],
+      "license": "MIT",
+      "builds": [
+        {
+          "id": "whisper-distil-large-v3.5/sherpa-onnx-int8",
+          "backend": "sherpa-onnx",
+          "precision": "int8",
+          "memory": {
+            "mb": 1220,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          },
+          "files": [
+            {
+              "key": "whisper.encoder",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-large-v3.5/resolve/2933155a51e982b9ebd9ca3b7fb80fc78162fa64/distil-large-v3.5-encoder.int8.onnx",
+              "sha256": "c30727100ba2dfbe64f2309a2ec44a5049b005d8a6c0acce49952f635083cbdb",
+              "bytes": 668147593
+            },
+            {
+              "key": "whisper.decoder",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-large-v3.5/resolve/2933155a51e982b9ebd9ca3b7fb80fc78162fa64/distil-large-v3.5-decoder.int8.onnx",
+              "sha256": "7cef98c7b5491ba52a520fd61da957a62e6e64c702c6c8aeac8cdfb146cbdb6a",
+              "bytes": 314871757
+            },
+            {
+              "key": "tokens",
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-large-v3.5/resolve/2933155a51e982b9ebd9ca3b7fb80fc78162fa64/distil-large-v3.5-tokens.txt",
+              "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+              "bytes": 816730
+            }
+          ],
+          "call_params": {
+            "language": "whisper.language"
+          }
+        },
+        {
+          "id": "whisper-distil-large-v3.5/whisper-cpp-fp16",
+          "backend": "whisper-cpp",
+          "precision": "fp16",
+          "memory": {
+            "mb": 1890,
+            "source": "estimated",
+            "basis": "weights size + 30%"
+          },
+          "files": [
+            {
+              "key": "model",
+              "url": "https://huggingface.co/distil-whisper/distil-large-v3.5-ggml/resolve/960ecb5c2ecfba3ebb9ebe485c1032ec266cf436/ggml-model.bin",
+              "sha256": "ec2498919b498c5f6b00041adb45650124b3cd9f26f545fffa8f5d11c28dcf26",
+              "bytes": 1519521155
+            }
+          ]
         }
       ]
     }
