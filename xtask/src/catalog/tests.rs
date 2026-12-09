@@ -182,6 +182,20 @@ fn a_release_asset_is_pinned_by_its_digest_and_marked_mutable_and_its_archive_co
     assert_eq!(doc["models"][0]["builds"][0]["memory"]["mb"], 130);
 }
 
+#[test]
+fn an_onnx_runtime_format_model_is_a_weight() {
+    let asset = "https://github.com/org/repo/releases/download/models/model.tar.bz2";
+    let mut doc = json!({"id": "f", "models": [{"id": "m", "builds": [{
+        "id": "m/b",
+        "files": [
+            {"key": "encoder", "url": asset, "archive_path": "m/encoder_model.ort"},
+            {"key": "tokens", "url": asset, "archive_path": "m/tokens.txt"}
+        ]
+    }]}]});
+    repin(&mut doc, &mut FakeHub::default()).unwrap();
+    assert_eq!(doc["models"][0]["builds"][0]["memory"]["mb"], 130);
+}
+
 /// The shape of openai/whisper's `whisper/tokenizer.py` around its table, shortened.
 const TOKENIZER: &str = r#"
 LANGUAGES = {
