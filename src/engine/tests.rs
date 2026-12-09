@@ -212,7 +212,9 @@ fn the_bundled_catalogue_offers_every_model_on_this_platforms_backends() {
             [
                 "canary-180m-flash",
                 "fastconformer-es-large",
+                "parakeet-tdt-0.6b-v2",
                 "parakeet-tdt-0.6b-v3",
+                "parakeet-tdt_ctc-110m",
                 "parakeet-ultra",
                 "qwen3-asr-0.6b",
                 "whisper-base",
