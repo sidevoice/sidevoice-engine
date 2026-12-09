@@ -42,13 +42,15 @@
     "en": [
       "whisper-base/sherpa-onnx-int8",
       "whisper-base/whisper-cpp-q5_1",
-      "parakeet-tdt-0.6b-v3/sherpa-onnx-int8"
+      "parakeet-tdt-0.6b-v3/sherpa-onnx-int8",
+      "parakeet-ultra/sherpa-onnx-int8"
     ],
     "es": [
       "whisper-base/sherpa-onnx-int8",
       "whisper-base/whisper-cpp-q5_1",
       "fastconformer-es-large/sherpa-onnx-int8",
-      "parakeet-tdt-0.6b-v3/sherpa-onnx-int8"
+      "parakeet-tdt-0.6b-v3/sherpa-onnx-int8",
+      "parakeet-ultra/sherpa-onnx-int8"
     ]
   },
   "end_of_turn": {
