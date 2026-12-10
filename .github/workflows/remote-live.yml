@@ -16,6 +16,8 @@ on:
         required: false
       ELEVENLABS_API_KEY_CI:
         required: false
+      MISTRAL_API_KEY_CI:
+        required: false
 
 permissions:
   contents: read
@@ -35,3 +37,4 @@ jobs:
         env:
           OPENAI_API_KEY_CI: ${{ secrets.OPENAI_API_KEY_CI }}
           ELEVENLABS_API_KEY_CI: ${{ secrets.ELEVENLABS_API_KEY_CI }}
+          MISTRAL_API_KEY_CI: ${{ secrets.MISTRAL_API_KEY_CI }}

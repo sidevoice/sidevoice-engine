@@ -22,7 +22,7 @@ The repository is Rust only: one crate (`src/`), and the build tooling `cargo xt
 - **Models come from catalogues, one interface** (sidevoice-engine#63; `Engine::catalogs`, `Catalog`: an id, a status,
   its models by capability, `refresh`, `load`). The local catalogue (files, families, builds, backends, accelerators,
   install; its builds also through `Engine::install`, `uninstall` and `load`) is one; each remote provider
-  (`src/provider/`: OpenAI, ElevenLabs) is another; an engine on the host would be one more. A provider is not a
+  (`src/provider/`: OpenAI, ElevenLabs, Mistral) is another; an engine on the host would be one more. A provider is not a
   backend: it has no builds, no install and no accelerator, and its models are not in the local catalogue. Each
   provider is one file that registers itself, as backends do; it reads its official OpenAPI spec at run time through
   the host, derives from it what the API does not say (which models are speech to text, where the language goes, speed

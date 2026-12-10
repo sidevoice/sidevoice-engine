@@ -16,6 +16,7 @@ fn every_build_has_the_providers_each_with_its_official_spec() {
         ids,
         [
             ("elevenlabs", "https://api.elevenlabs.io/openapi.json"),
+            ("mistral", "https://docs.mistral.ai/openapi.yaml"),
             (
                 "openai",
                 "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json"

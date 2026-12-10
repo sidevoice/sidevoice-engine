@@ -1,7 +1,7 @@
 //! The remote providers for real, through the engine's public API only, as an app uses them: a host with the keys,
 //! each provider's catalogue (`Engine::catalog`, `refresh`, `models`, `load`), then the remote model's `as_tts` and
 //! `as_stt`. Few calls, and cheap ones, per provider whose key is in the environment (`OPENAI_API_KEY_CI`,
-//! `ELEVENLABS_API_KEY_CI`); a provider without one is skipped, and says so:
+//! `ELEVENLABS_API_KEY_CI`, `MISTRAL_API_KEY_CI`); a provider without one is skipped, and says so:
 //!
 //! 1. the provider's OpenAPI spec, which the engine reads at run time for what the API does not say: it must still give
 //!    the facts the provider is listed by (no `provider-spec-unreadable`);
@@ -65,6 +65,13 @@ const PROVIDERS: &[(&str, &str, &str, &str, &str)] = &[
         "eleven_flash_v2_5",
         "scribe_v2",
         "name=\"language_code\"\r\n\r\nen\r\n",
+    ),
+    (
+        "mistral",
+        "MISTRAL_API_KEY_CI",
+        "voxtral-mini-tts-3-0",
+        "voxtral-mini-transcribe-3-0",
+        "name=\"language\"\r\n\r\nen\r\n",
     ),
 ];
 

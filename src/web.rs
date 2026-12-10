@@ -220,7 +220,7 @@ impl WebEngine {
         std::iter::once(local).chain(providers).collect()
     }
 
-    /// The catalogue `id` (`"local"`, `"openai"`, `"elevenlabs"`); throws `catalog-not-found` for any other.
+    /// The catalogue `id` (`"local"`, `"openai"`, `"elevenlabs"`, `"mistral"`); throws `catalog-not-found` for any other.
     #[wasm_bindgen(unchecked_return_type = "LocalCatalog | RemoteCatalog")]
     pub fn catalog(&self, id: String) -> Result<JsValue, JsValue> {
         if id == crate::LOCAL_CATALOG {

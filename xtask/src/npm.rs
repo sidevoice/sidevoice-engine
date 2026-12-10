@@ -19,7 +19,7 @@ const STEM: &str = "sidevoice_engine";
 const WEB_BACKENDS: &[&str] = &["transformers-js"];
 /// The catalogues every build has: the local one, then each remote provider by id; what `npm-smoke` must find in the
 /// packaged build too.
-const CATALOGS: &[&str] = &["local", "elevenlabs", "openai"];
+const CATALOGS: &[&str] = &["local", "elevenlabs", "mistral", "openai"];
 const SMOKE_JS: &str = include_str!("../npm/smoke.mjs");
 
 fn parse(bytes: &[u8], what: &str) -> Result<Value> {

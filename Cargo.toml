@@ -38,6 +38,11 @@ rustfft = "6.4.1"
 # How old a remote provider's listing is (src/provider/listing.rs): `std::time::Instant` on native, and the page's
 # clock on wasm32, where std has none.
 web-time = "1.1.0"
+# A remote provider's OpenAPI spec that is published as YAML alone (Mistral's, src/provider/api.rs), read into the same
+# JSON values as any other spec: a maintained pure-Rust reader, its deserializer only, which compiles to wasm32 too.
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
+# Speech a provider answers inside JSON, base64-encoded (Mistral's `audio_data`, src/provider/mistral.rs).
+base64 = "0.23.1"
 
 # Which backends a build contains is decided by these tables and one `#![cfg]` per backend file, which must agree: a
 # backend whose dependency is missing here does not compile. The libraries listed here are the ones backends link. Heavy engine libraries are meant to be downloaded

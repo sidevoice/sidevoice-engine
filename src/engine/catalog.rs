@@ -169,7 +169,7 @@ impl Engine {
         std::iter::once(local).chain(providers).collect()
     }
 
-    /// The catalogue `id` (`"local"`, `"openai"`, `"elevenlabs"`).
+    /// The catalogue `id` (`"local"`, `"openai"`, `"elevenlabs"`, `"mistral"`).
     ///
     /// # Errors
     ///
@@ -187,8 +187,8 @@ impl Engine {
         LocalCatalog { engine: self }
     }
 
-    /// The remote provider `id` (`"openai"`, `"elevenlabs"`), as itself: its models are [`RemoteModelInfo`]s and it
-    /// loads [`RemoteModel`]s.
+    /// The remote provider `id` (`"openai"`, `"elevenlabs"`, `"mistral"`), as itself: its models are
+    /// [`RemoteModelInfo`]s and it loads [`RemoteModel`]s.
     ///
     /// # Errors
     ///

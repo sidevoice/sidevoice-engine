@@ -1,7 +1,7 @@
 //! What every provider's API shares: how its answers' statuses read, forms, audio in and out, language tags, JSON
 //! answers.
 
-use super::{pcm16, primary_subtag, text, wav, Form};
+use super::{pcm16, primary_subtag, text, wav, wav_samples, Form};
 use crate::host::HttpRequest;
 use crate::test_support::{block_on, logged, remote_api};
 
@@ -220,4 +220,146 @@ fn a_refused_call_logs_its_error_type_and_none_of_what_it_carried() {
         assert!(!log.contains(canary), "{canary} in {log}");
     }
     assert!(!format!("{error:?}").contains("canary"));
+}
+
+/// A spec is read as JSON, or as YAML where the provider publishes it so (Mistral), into the same values; anything else,
+/// or a request that fails, is `provider-spec-unreadable`.
+#[test]
+fn a_spec_is_read_as_json_or_yaml() {
+    let (api, provider) = remote_api("example");
+    let read = |url: &str| block_on(api.spec(url)).map_err(|e| e.code);
+    provider.answer(
+        "https://spec.example/a.json",
+        200,
+        br#"{"openapi": "3.1.0", "paths": {}}"#,
+    );
+    provider.answer(
+        "https://spec.example/a.yaml",
+        200,
+        b"openapi: 3.1.0\npaths:\n  /v1/audio/speech:\n    post:\n      responses:\n        '200':\n          description: ok\n",
+    );
+    provider.answer("https://spec.example/scalar.yaml", 200, b"just words");
+    provider.answer("https://spec.example/broken.yaml", 200, b"a: [unclosed\n");
+    provider.answer("https://spec.example/gone", 404, b"{}");
+    assert_eq!(
+        read("https://spec.example/a.json"),
+        Ok(serde_json::json!({"openapi": "3.1.0", "paths": {}}))
+    );
+    let yaml = read("https://spec.example/a.yaml").expect("YAML");
+    assert_eq!(yaml["openapi"], "3.1.0");
+    assert_eq!(
+        yaml["paths"]["/v1/audio/speech"]["post"]["responses"]["200"]["description"],
+        "ok"
+    );
+    for url in [
+        "https://spec.example/scalar.yaml",
+        "https://spec.example/broken.yaml",
+        "https://spec.example/gone",
+        "https://spec.example/nothing-answers",
+    ] {
+        assert_eq!(read(url), Err("provider-spec-unreadable"), "{url}");
+    }
+}
+
+/// Mistral's refusals carry their cause at the top of the body (`type`, with a numeric `code`), or, for a key it does
+/// not know, a bare `detail` string: the first names what the engine reads it by, the second leaves it to the HTTP
+/// status, and both come back with the error as what the provider said.
+#[test]
+fn a_refusal_named_at_the_top_of_the_body_is_read_by_its_type() {
+    let request = || HttpRequest {
+        method: "GET",
+        url: "https://api.example/v1/x".into(),
+        headers: Vec::new(),
+        body: Vec::new(),
+    };
+    let (api, provider) = remote_api("example");
+    provider.answer(
+        "https://api.example/",
+        400,
+        br#"{"object": "error", "message": "Invalid model: x", "type": "invalid_model", "param": null, "code": "1500"}"#,
+    );
+    let refused = block_on(api.call(request(), "speech-failed")).unwrap_err();
+    assert_eq!(
+        (refused.code, refused.detail.as_deref()),
+        ("plan-not-allowed", Some("invalid_model: Invalid model: x"))
+    );
+    let (api, provider) = remote_api("example");
+    provider.answer(
+        "https://api.example/",
+        401,
+        br#"{"detail": "Invalid API Key"}"#,
+    );
+    let refused = block_on(api.list(request())).unwrap_err();
+    assert_eq!(
+        (refused.code, refused.detail.as_deref()),
+        (
+            "credential-rejected",
+            Some(r#"{"detail": "Invalid API Key"}"#)
+        )
+    );
+}
+
+/// A WAV file is read in the encoding its header states, mono only.
+#[test]
+fn a_wav_file_is_read_by_its_header() {
+    // `fmt ` then `data`, with a `LIST` chunk of odd size (padded) between them.
+    let file = |encoding: u16, channels: u16, bits: u16, data: &[u8]| {
+        let mut out = b"RIFF\0\0\0\0WAVE".to_vec();
+        out.extend_from_slice(b"fmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&encoding.to_le_bytes());
+        out.extend_from_slice(&channels.to_le_bytes());
+        out.extend_from_slice(&24_000u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&bits.to_le_bytes());
+        out.extend_from_slice(b"LIST");
+        out.extend_from_slice(&3u32.to_le_bytes());
+        out.extend_from_slice(b"abc\0");
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        out
+    };
+    assert_eq!(
+        wav_samples(&wav(&[0.5, -0.5], 16_000)),
+        Ok((16_000, vec![0.5, -0.5])),
+        "16-bit"
+    );
+    assert_eq!(
+        wav_samples(&file(1, 1, 24, &[0x00, 0x00, 0x40, 0x00, 0x00, 0xC0])),
+        Ok((24_000, vec![0.5, -0.5])),
+        "24-bit"
+    );
+    assert_eq!(
+        wav_samples(&file(1, 1, 32, &0x4000_0000i32.to_le_bytes())),
+        Ok((24_000, vec![0.5])),
+        "32-bit integers"
+    );
+    assert_eq!(
+        wav_samples(&file(3, 1, 32, &0.25f32.to_le_bytes())),
+        Ok((24_000, vec![0.25])),
+        "32-bit floats"
+    );
+    assert_eq!(
+        wav_samples(&file(3, 1, 64, &(-0.75f64).to_le_bytes())),
+        Ok((24_000, vec![-0.75])),
+        "64-bit floats"
+    );
+    // A data chunk whose size was never written (0xFFFFFFFF) is read to the end of the file.
+    let mut streamed = wav(&[0.5], 24_000);
+    streamed[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(wav_samples(&streamed), Ok((24_000, vec![0.5])));
+    for (bytes, why) in [
+        (file(1, 2, 16, &[0; 4]), "a WAV file of 2 channels, not one"),
+        (file(6, 1, 8, &[0; 2]), "a WAV file of encoding 6 at 8 bits"),
+        (
+            b"RIFF\0\0\0\0WAVEdata\0\0\0\0".to_vec(),
+            "a WAV file with its data before its format",
+        ),
+        (b"RIFF\0\0\0\0WAVE".to_vec(), "a WAV file with no data"),
+        (b"ID3\x04".to_vec(), "not a WAV file"),
+    ] {
+        assert_eq!(wav_samples(&bytes), Err(why.to_owned()));
+    }
 }
