@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.16.0](https://github.com/sidevoice/sidevoice-engine/compare/v0.15.0...v0.16.0) (2026-12-10)
+
+
+### Features
+
+* **catalog:** add Moonshine tiny and base (English) ([#189](https://github.com/sidevoice/sidevoice-engine/issues/189)) ([8131f0e](https://github.com/sidevoice/sidevoice-engine/commit/8131f0e9664b800ae3f396e5ee4003907a75b311))
+* **catalog:** add Omnilingual ASR CTC 300M v2 ([#190](https://github.com/sidevoice/sidevoice-engine/issues/190)) ([04f182a](https://github.com/sidevoice/sidevoice-engine/commit/04f182a8b6fe2dc02eb247edd6357c9a69df5d64))
+* **catalog:** add Parakeet TDT v2 and 110M English ([#187](https://github.com/sidevoice/sidevoice-engine/issues/187)) ([87415b3](https://github.com/sidevoice/sidevoice-engine/commit/87415b31c28f6ad4611a0d87f9eaa24e140908a2))
+* **catalog:** add Parakeet Ultra ([#185](https://github.com/sidevoice/sidevoice-engine/issues/185)) ([b57392a](https://github.com/sidevoice/sidevoice-engine/commit/b57392a708d3dd560421d188bc2ea2f29dd14720))
+* **catalog:** add Whisper medium, distil-large-v3.5 and large-v3-turbo q8_0 ([#188](https://github.com/sidevoice/sidevoice-engine/issues/188)) ([5f0b7e4](https://github.com/sidevoice/sidevoice-engine/commit/5f0b7e46f74741931e0608b33cc92be26c47b87f))
+
 ## [0.15.0](https://github.com/sidevoice/sidevoice-engine/compare/v0.14.1...v0.15.0) (2026-11-26)
 
 
