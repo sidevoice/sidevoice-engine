@@ -155,7 +155,6 @@ fn model(id: &str, capability: Capability, speed: Option<[f32; 2]>) -> RemoteMod
         languages: Vec::new(),
         voices: vec![voice("21m00Tcm4TlvDq8ikWAM"), voice("EXAVITQu4vr4xnSDxMaL")],
         speed: speed.map(|[min, max]| SpeedRange { min, max }),
-        multilingual: Vec::new(),
     }
 }
 

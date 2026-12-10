@@ -38,7 +38,6 @@ fn listed(id: &str, capability: Capability) -> RemoteModelInfo {
         languages: Vec::new(),
         voices: Vec::new(),
         speed: None,
-        multilingual: Vec::new(),
     }
 }
 

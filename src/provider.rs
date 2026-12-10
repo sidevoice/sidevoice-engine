@@ -56,9 +56,6 @@ pub struct RemoteModelInfo {
     /// The lowest and the highest speed it speaks at, from the provider's spec; `None` when it takes no speed (a model
     /// that is not text to speech, or Eleven v3). [`Tts::speak`](crate::Tts::speak) keeps a speed within it.
     pub speed: Option<SpeedRange>,
-    /// Of its `languages`, those it handles only in its multilingual mode, which a call asks for as such (Deepgram's
-    /// `language=multi`); empty for a provider without one.
-    pub(crate) multilingual: Vec<String>,
 }
 
 /// What a provider is, as data.

@@ -21,9 +21,9 @@
 //! - Its models: what `GET /v1/models` lists, in its order, speech to text first.
 //!   - Speech to text: each `stt` entry the spec's enumeration names (by its `canonical_name`) that works on a whole
 //!     recording: `batch` true, or left out. The listing gives one entry per model and language group, so a model is
-//!     offered once, with the languages of all its batch entries. Which entry a language comes from is kept: one an
-//!     entry marked `multilingual` alone names is asked for as `language=multi` (the live listing has that flag; the
-//!     spec's schema does not).
+//!     offered once, with the languages of all its batch entries. Which entry a language comes from is kept, by the
+//!     adapter and not in the listing it returns: one an entry marked `multilingual` alone names is asked for as
+//!     `language=multi` (the live listing has that flag; the spec's schema does not).
 //!   - Text to speech: Deepgram's voices are models (`aura-2-agustina-es`), each a `tts` entry. They are grouped by
 //!     their `architecture` (`aura-2`): each architecture is one text-to-speech model, whose voices are its entries and
 //!     whose languages are theirs; a voice the spec's `/v1/speak` does not enumerate is left out. A voice's id is
@@ -32,9 +32,9 @@
 //!     its own voices, and the provider lists no others.
 //! - Speech to text: `POST /v1/listen?model=...`, the turn as a 16-bit WAV at 16 kHz in the body (`audio/wav`, which
 //!   Deepgram's docs describe for a local file; the spec describes only a JSON body with a URL). The language goes in
-//!   the `language` query parameter only for a model whose listing names it: the tag as given when a single-language
-//!   entry lists it, else its primary subtag when one lists that; else `multi` when only a multilingual entry names
-//!   it. The transcript is the first alternative of the first channel.
+//!   the `language` query parameter: the tag as given when a single-language entry lists it, else its primary subtag
+//!   when one lists that; else `multi` when only a multilingual entry names it; else the tag as given, so Deepgram
+//!   answers for a language it does not take. The transcript is the first alternative of the first channel.
 //! - Text to speech: `POST /v1/speak?model=<voice>&encoding=linear16&container=none&sample_rate=24000`, JSON with the
 //!   text, and the speed (within the spec's range) when it is not 1. It answers bare 16-bit mono samples at 24 kHz.
 //!   The voice speaks its own language, and the request takes none.
@@ -42,6 +42,9 @@
 //! Native builds only: a page cannot list Deepgram's models (its `/v1/models` refuses a page's preflight and answers
 //! without CORS headers), so the web build does not register it (`provider.rs`). Streaming is not used
 //! (sidevoice-engine#35).
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
@@ -71,7 +74,12 @@ const SPEECH_RATE: u32 = 24_000;
 /// What a multilingual model is asked for in `language`, which the spec must still name (`language=multi`).
 const MULTILINGUAL: &str = "multi";
 
-struct Deepgram;
+/// Deepgram's adapter, which keeps, from its last listing, the languages of each speech-to-text model that only its
+/// multilingual entries name (`models`, `open`).
+#[derive(Default)]
+struct Deepgram {
+    multilingual: Mutex<BTreeMap<String, Vec<String>>>,
+}
 
 const SPEC: ProviderSpec = ProviderSpec {
     id: "deepgram",
@@ -79,7 +87,7 @@ const SPEC: ProviderSpec = ProviderSpec {
     spec: "https://developers.deepgram.com/openapi.json",
 };
 
-inventory::submit! { ProviderFactory(|| Box::new(Deepgram)) }
+inventory::submit! { ProviderFactory(|| Box::new(Deepgram::default())) }
 
 /// A request with the key.
 #[allow(clippy::disallowed_methods, reason = "the key is sent")]
@@ -312,7 +320,6 @@ impl Adapter for Deepgram {
                         languages: Vec::new(),
                         voices: Vec::new(),
                         speed: None,
-                        multilingual: Vec::new(),
                     };
                     heard.push((model, Vec::new(), Vec::new()));
                     heard.last_mut().expect("just pushed")
@@ -325,13 +332,15 @@ impl Adapter for Deepgram {
                 add(single, languages);
             }
         }
+        let mut multilingual = BTreeMap::new();
         let mut models: Vec<RemoteModelInfo> = heard
             .into_iter()
-            .map(|(mut model, single, multiple)| {
-                model.multilingual = multiple
+            .map(|(model, single, multiple)| {
+                let only: Vec<String> = multiple
                     .into_iter()
                     .filter(|tag| !single.contains(tag))
                     .collect();
+                multilingual.insert(model.id.clone(), only);
                 model
             })
             .collect();
@@ -356,7 +365,6 @@ impl Adapter for Deepgram {
                         languages: Vec::new(),
                         voices: Vec::new(),
                         speed: facts.of(Capability::Tts, architecture).range(),
-                        multilingual: Vec::new(),
                     });
                     models.last_mut().expect("just pushed")
                 }
@@ -364,6 +372,10 @@ impl Adapter for Deepgram {
             add(&mut model.languages, voice.languages.clone());
             model.voices.push(voice);
         }
+        *self
+            .multilingual
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = multilingual;
         Ok(models)
     }
 
@@ -394,7 +406,13 @@ impl Adapter for Deepgram {
                     api,
                     facts: own,
                     languages: model.languages.clone(),
-                    multilingual: model.multilingual.clone(),
+                    multilingual: self
+                        .multilingual
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(&model.id)
+                        .cloned()
+                        .unwrap_or_default(),
                 })
             }
             Capability::Tts => Box::new(Speaker {
@@ -445,9 +463,9 @@ struct Listener {
 
 impl Listener {
     /// What `language` is sent as: the tag itself where a single-language entry names it, else its primary subtag
-    /// where one names that; else `multi` where only a multilingual entry names either; `None` for a language the
-    /// model's listing does not name.
-    fn language(&self, language: &str) -> Option<String> {
+    /// where one names that; else `multi` where only a multilingual entry names either; else the tag as given, for
+    /// Deepgram to answer for.
+    fn language(&self, language: &str) -> String {
         let tags = [language.to_owned(), api::primary_subtag(language)];
         let single: Vec<&String> = self
             .languages
@@ -455,10 +473,13 @@ impl Listener {
             .filter(|tag| !self.multilingual.contains(tag))
             .collect();
         let multiple: Vec<&String> = self.multilingual.iter().collect();
-        tags.iter().find_map(|tag| named(&single, tag)).or_else(|| {
-            let any = tags.iter().any(|tag| named(&multiple, tag).is_some());
-            any.then(|| MULTILINGUAL.to_owned())
-        })
+        tags.iter()
+            .find_map(|tag| named(&single, tag))
+            .or_else(|| {
+                let any = tags.iter().any(|tag| named(&multiple, tag).is_some());
+                any.then(|| MULTILINGUAL.to_owned())
+            })
+            .unwrap_or_else(|| language.to_owned())
     }
 }
 
@@ -481,7 +502,7 @@ impl SttModel for Listener {
     /// Fails with `transcription-failed`, and the remote codes (`credential-missing`, ...).
     async fn transcribe(&mut self, pcm: &[f32], language: Option<&str>) -> Result<String> {
         let key = self.api.key().await?;
-        let language = language.and_then(|language| self.language(language));
+        let language = language.map(|language| self.language(language));
         let mut pairs = vec![("model", self.facts.model.as_str())];
         if let (Some(field), Some(language)) = (&self.facts.language, &language) {
             pairs.push((field.as_str(), language.as_str()));

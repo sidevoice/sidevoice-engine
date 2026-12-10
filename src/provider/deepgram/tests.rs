@@ -2,6 +2,7 @@
 //! what its listing keeps (public batch models once each, voices grouped into a model per architecture), what a
 //! transcription and a speech send and what comes back, and what Deepgram's refusals read as; no key, no network.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -162,14 +163,14 @@ fn unkeyed() -> Value {
 }
 
 fn facts() -> Facts {
-    Deepgram.facts(&spec()).expect("facts")
+    Deepgram::default().facts(&spec()).expect("facts")
 }
 
 /// What `spec`, changed by `change`, reads as.
 fn reads(change: impl FnOnce(&mut Value)) -> Result<Facts, &'static str> {
     let mut changed = spec();
     change(&mut changed);
-    Deepgram.facts(&changed).map_err(|e| e.code)
+    Deepgram::default().facts(&changed).map_err(|e| e.code)
 }
 
 /// The index of the query parameter `name` of the operation at `path`.
@@ -463,7 +464,7 @@ fn a_spec_that_no_longer_says_what_the_adapter_relies_on_is_unreadable() {
         );
     }
     assert_eq!(
-        Deepgram
+        Deepgram::default()
             .facts(&json!("not a spec"))
             .map(drop)
             .map_err(|e| e.code),
@@ -476,7 +477,8 @@ fn public_batch_models_are_offered_once_each_and_voices_make_a_model_per_archite
     let (api, provider) = remote_api("deepgram");
     provider.key("deepgram", "dg-test");
     provider.answer(MODELS_URL, 200, MODELS);
-    let models = block_on(Deepgram.models(&api, &facts())).expect("listed");
+    let deepgram = Deepgram::default();
+    let models = block_on(deepgram.models(&api, &facts())).expect("listed");
     let listed: Vec<_> = models
         .iter()
         .map(|model| {
@@ -524,18 +526,18 @@ fn public_batch_models_are_offered_once_each_and_voices_make_a_model_per_archite
          private and nameless entries are not; then one model per architecture, in the order first listed, with the \
          voices the spec's /v1/speak takes (not León)"
     );
-    let multilingual: Vec<_> = models[..3]
-        .iter()
-        .map(|model| (model.id.as_str(), model.multilingual.clone()))
-        .collect();
+    let multilingual = deepgram.multilingual.lock().expect("unpoisoned").clone();
     assert_eq!(
         multilingual,
-        [
-            ("nova-3-general", vec!["de".to_owned()]),
-            ("nova-3-medical", vec!["es".to_owned(), "fr".to_owned()]),
-            ("phonecall", vec![]),
-        ],
-        "the languages only a multilingual entry names, kept apart"
+        BTreeMap::from([
+            ("nova-3-general".to_owned(), vec!["de".to_owned()]),
+            (
+                "nova-3-medical".to_owned(),
+                vec!["es".to_owned(), "fr".to_owned()]
+            ),
+            ("phonecall".to_owned(), vec![]),
+        ]),
+        "the languages only a multilingual entry names, kept apart by the adapter"
     );
     let aura_2 = &models[3];
     assert_eq!(
@@ -568,7 +570,7 @@ fn public_batch_models_are_offered_once_each_and_voices_make_a_model_per_archite
         ("GET", MODELS_URL, Some("Token dg-test"))
     );
     assert!(
-        block_on(Deepgram.voices(&api, &facts()))
+        block_on(Deepgram::default().voices(&api, &facts()))
             .expect("voices")
             .is_empty(),
         "no voices apart from the models'"
@@ -584,7 +586,7 @@ fn a_spec_whose_public_models_are_given_empty_offers_no_speech_to_text() {
     let (api, provider) = remote_api("deepgram");
     provider.key("deepgram", "dg-test");
     provider.answer(MODELS_URL, 200, MODELS);
-    let models = block_on(Deepgram.models(&api, &empty)).expect("listed");
+    let models = block_on(Deepgram::default().models(&api, &empty)).expect("listed");
     assert!(
         models
             .iter()
@@ -601,7 +603,7 @@ fn a_spec_whose_speak_voices_are_given_empty_offers_no_text_to_speech() {
     let (api, provider) = remote_api("deepgram");
     provider.key("deepgram", "dg-test");
     provider.answer(MODELS_URL, 200, MODELS);
-    let models = block_on(Deepgram.models(&api, &empty)).expect("listed");
+    let models = block_on(Deepgram::default().models(&api, &empty)).expect("listed");
     assert!(
         models
             .iter()
@@ -612,22 +614,28 @@ fn a_spec_whose_speak_voices_are_given_empty_offers_no_text_to_speech() {
 
 #[test]
 fn a_language_only_a_multilingual_entry_names_is_asked_for_as_multi() {
-    let mut medical = listener("nova-3-medical", &["en", "en-US", "es", "fr"]);
-    medical.multilingual = vec!["es".to_owned(), "fr".to_owned()];
+    let (api, provider) = remote_api("deepgram");
+    provider.key("deepgram", "dg-test");
+    provider.answer(MODELS_URL, 200, MODELS);
+    let deepgram = Deepgram::default();
+    let models = block_on(deepgram.models(&api, &facts())).expect("listed");
+    let medical = models
+        .iter()
+        .find(|model| model.id == "nova-3-medical")
+        .expect("listed");
+    assert_eq!(medical.languages, ["en", "es", "fr"]);
     for (language, url) in [
         (
             Some("es-ES"),
             "/v1/listen?model=nova-3-medical&language=multi",
         ),
         (Some("fr"), "/v1/listen?model=nova-3-medical&language=multi"),
-        (
-            Some("en-US"),
-            "/v1/listen?model=nova-3-medical&language=en-US",
-        ),
         (Some("en-GB"), "/v1/listen?model=nova-3-medical&language=en"),
-        (Some("de"), "/v1/listen?model=nova-3-medical"),
+        (Some("de"), "/v1/listen?model=nova-3-medical&language=de"),
     ] {
-        let (mut model, provider) = open(&medical);
+        let (api, provider) = remote_api("deepgram");
+        provider.key("deepgram", "dg-test");
+        let mut model = deepgram.open(api, medical, &facts()).expect("opened");
         provider.answer(LISTEN_URL, 200, HEARD);
         let stt = model.as_stt().expect("speech to text");
         block_on(stt.transcribe(&[0.0; 160], language)).expect("heard");
@@ -642,7 +650,7 @@ fn a_language_only_a_multilingual_entry_names_is_asked_for_as_multi() {
 #[test]
 fn without_a_key_nothing_is_asked() {
     let (api, provider) = remote_api("deepgram");
-    let listed = block_on(Deepgram.models(&api, &facts())).map_err(|e| e.code);
+    let listed = block_on(Deepgram::default().models(&api, &facts())).map_err(|e| e.code);
     assert_eq!(listed, Err("credential-missing"));
     assert!(provider.requests().is_empty());
 }
@@ -668,7 +676,7 @@ fn a_listing_refused_or_unreadable_says_why() {
         let (api, provider) = remote_api("deepgram");
         provider.key("deepgram", "dg-test");
         provider.answer(MODELS_URL, status, body);
-        let listed = block_on(Deepgram.models(&api, &facts())).map(drop).map_err(|e| e.code);
+        let listed = block_on(Deepgram::default().models(&api, &facts())).map(drop).map_err(|e| e.code);
         assert_eq!(listed, Err(expected), "{status} {}", String::from_utf8_lossy(body));
     }
 }
@@ -689,7 +697,6 @@ fn listener(id: &str, languages: &[&str]) -> RemoteModelInfo {
         languages: languages.iter().map(|tag| (*tag).to_owned()).collect(),
         voices: Vec::new(),
         speed: None,
-        multilingual: Vec::new(),
     }
 }
 
@@ -700,7 +707,6 @@ fn speaker() -> RemoteModelInfo {
         languages: Vec::new(),
         voices: vec![voice("aura-2-thalia-en"), voice("aura-2-agustina-es")],
         speed: Some(SpeedRange { min: 0.7, max: 1.5 }),
-        multilingual: Vec::new(),
     }
 }
 
@@ -708,7 +714,9 @@ fn open(model: &RemoteModelInfo) -> (Box<dyn BackendModel>, Arc<FakeProvider>) {
     let (api, provider) = remote_api("deepgram");
     provider.key("deepgram", "dg-test");
     (
-        Deepgram.open(api, model, &facts()).expect("opened"),
+        Deepgram::default()
+            .open(api, model, &facts())
+            .expect("opened"),
         provider,
     )
 }
@@ -718,7 +726,7 @@ const HEARD: &[u8] = br#"{"metadata": {}, "results": {"channels": [{"alternative
 ]}]}}"#;
 
 #[test]
-fn a_turn_goes_as_a_wav_body_with_the_model_and_a_language_its_listing_names() {
+fn a_turn_goes_as_a_wav_body_with_the_model_and_its_language() {
     let general = listener("nova-3-general", &["en", "en-US", "es", "es-419"]);
     for (language, url) in [
         (
@@ -730,7 +738,7 @@ fn a_turn_goes_as_a_wav_body_with_the_model_and_a_language_its_listing_names() {
             Some("EN-us"),
             "/v1/listen?model=nova-3-general&language=en-US",
         ),
-        (Some("fr"), "/v1/listen?model=nova-3-general"),
+        (Some("fr"), "/v1/listen?model=nova-3-general&language=fr"),
         (None, "/v1/listen?model=nova-3-general"),
     ] {
         let (mut model, provider) = open(&general);
@@ -765,8 +773,8 @@ fn a_turn_goes_as_a_wav_body_with_the_model_and_a_language_its_listing_names() {
     .expect("heard");
     assert_eq!(
         provider.requests()[0].url,
-        "https://api.deepgram.com/v1/listen?model=phonecall",
-        "a model that lists no language is sent none"
+        "https://api.deepgram.com/v1/listen?model=phonecall&language=en",
+        "a language the model's listing does not name goes as given, for Deepgram to answer for"
     );
 }
 
@@ -862,7 +870,9 @@ fn a_spec_with_no_speed_sends_none() {
     let (api, provider) = remote_api("deepgram");
     provider.key("deepgram", "dg-test");
     provider.answer(SPEAK_URL, 200, &[]);
-    let mut model = Deepgram.open(api, &speaker(), &facts).expect("opened");
+    let mut model = Deepgram::default()
+        .open(api, &speaker(), &facts)
+        .expect("opened");
     let tts = model.as_tts().expect("text to speech");
     block_on(tts.speak("Hi", &voice("aura-2-thalia-en"), None, 1.3)).expect("spoken");
     assert!(!provider.requests()[0].url.contains("speed"));
@@ -872,7 +882,7 @@ fn a_spec_with_no_speed_sends_none() {
 fn a_model_its_facts_do_not_describe_is_not_opened() {
     let (api, _) = remote_api("deepgram");
     let private = listener("general-dQw4w9WgXcQ", &["en"]);
-    let opened = Deepgram
+    let opened = Deepgram::default()
         .open(api, &private, &facts())
         .map(drop)
         .map_err(|e| e.code);
@@ -880,7 +890,7 @@ fn a_model_its_facts_do_not_describe_is_not_opened() {
     let (api, _) = remote_api("deepgram");
     let mut nothing = listener("nova-3-general", &[]);
     nothing.capabilities.clear();
-    let opened = Deepgram
+    let opened = Deepgram::default()
         .open(api, &nothing, &facts())
         .map(drop)
         .map_err(|e| e.code);

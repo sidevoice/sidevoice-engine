@@ -161,7 +161,6 @@ impl Adapter for OpenAi {
                 languages: Vec::new(),
                 voices: Vec::new(),
                 speed: facts.range(),
-                multilingual: Vec::new(),
             })
             .collect())
     }

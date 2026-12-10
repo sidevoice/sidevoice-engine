@@ -19,7 +19,6 @@ fn transcriber() -> RemoteModelInfo {
         languages: Vec::new(),
         voices: Vec::new(),
         speed: None,
-        multilingual: Vec::new(),
     }
 }
 
@@ -42,7 +41,6 @@ fn speaker() -> RemoteModelInfo {
             min: 0.25,
             max: 4.0,
         }),
-        multilingual: Vec::new(),
     }
 }
 
