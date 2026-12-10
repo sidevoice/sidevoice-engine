@@ -38,6 +38,9 @@ rustfft = "6.4.1"
 # How old a remote provider's listing is (src/provider/listing.rs): `std::time::Instant` on native, and the page's
 # clock on wasm32, where std has none.
 web-time = "1.1.0"
+# A remote provider's OpenAPI spec that is published as YAML alone (Mistral's, src/provider/api.rs), read into the same
+# JSON values as any other spec: a maintained pure-Rust reader, its deserializer only, which compiles to wasm32 too.
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 
 # Which backends a build contains is decided by these tables and one `#![cfg]` per backend file, which must agree: a
 # backend whose dependency is missing here does not compile. The libraries listed here are the ones backends link. Heavy engine libraries are meant to be downloaded
@@ -81,6 +84,9 @@ whisper-rs = { version = "=0.16.0", features = ["metal"] }
 # backend). 0.13.1 is the first reqwest that builds for Android (0.13.0 calls a rustls-platform-verifier function that
 # Android lacks): sidevoice-core, which pins the same version, must follow it (sidevoice-engine#133).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Speech a provider answers inside JSON, base64-encoded (Mistral's `audio_data`, src/provider/mistral.rs: a native-only
+# provider, as a page cannot read its spec).
+base64 = "0.23.1"
 bzip2 = "=0.6.1"
 futures-core = "0.3.31"
 # The ONNX Runtime backend (src/backend/implementations/onnx_runtime.rs): `ort`'s safe API over the ONNX Runtime

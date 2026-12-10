@@ -1,6 +1,7 @@
 //! A provider's API as its adapter calls it: through the host's HTTP, with the key the host hands over for each call
 //! ([`Api`]); the statuses every provider answers alike; and the request and answer bodies they share (multipart forms,
-//! JSON, a WAV file of a turn, 16-bit PCM back); and the provider's OpenAPI spec, read as any page is.
+//! JSON, a WAV file of a turn, 16-bit PCM or a WAV file back); and the provider's OpenAPI spec, read as any page is, as
+//! JSON or YAML.
 
 use std::sync::Arc;
 
@@ -32,8 +33,8 @@ impl Api {
         }
     }
 
-    /// The provider's OpenAPI spec at `url`, read without the key: `provider-spec-unreadable` when it cannot be
-    /// fetched or is not JSON.
+    /// The provider's OpenAPI spec at `url`, read without the key, as JSON or, for a provider that publishes it as YAML
+    /// alone (Mistral), YAML: `provider-spec-unreadable` when it cannot be fetched or is neither.
     pub(crate) async fn spec(&self, url: &str) -> Result<serde_json::Value> {
         let request = HttpRequest {
             method: "GET",
@@ -51,7 +52,7 @@ impl Api {
         if !(200..=299).contains(&response.status) {
             return Err(unreadable());
         }
-        serde_json::from_slice(&response.body).map_err(|_| unreadable())
+        spec(&response.body).ok_or_else(unreadable)
     }
 
     /// The provider's key, asked of the host for this call alone: `credential-missing` when it has none.
@@ -121,6 +122,23 @@ impl Api {
     }
 }
 
+/// A spec's body as JSON values: JSON, else YAML (a superset of it), read within a budget that keeps a body that is
+/// not a spec from costing much. The limits are ten times the default nodes and events: Mistral's spec, about 1.6 MB of
+/// YAML, is about 105,000 nodes and 130,000 events (December 2026), within the defaults but with little room to grow.
+fn spec(body: &[u8]) -> Option<serde_json::Value> {
+    if let Ok(spec) = serde_json::from_slice(body) {
+        return Some(spec);
+    }
+    let options = serde_saphyr::options! {
+        budget: serde_saphyr::budget! {
+            max_nodes: 2_500_000,
+            max_events: 10_000_000,
+        },
+    };
+    let spec: serde_json::Value = serde_saphyr::from_slice_with_options(body, options).ok()?;
+    spec.is_object().then_some(spec)
+}
+
 /// What a request is, for what its failures are called: a call to a model, which fails with its own code, or a listing.
 #[derive(Clone, Copy)]
 enum Kind {
@@ -138,7 +156,9 @@ impl Kind {
 }
 
 /// What a provider says when it refuses: its own status or code, and its message. ElevenLabs answers
-/// `{"detail": {"status" or "code", "message"}}`, OpenAI `{"error": {"code" or "type", "message"}}`.
+/// `{"detail": {"status" or "code", "message"}}`, OpenAI `{"error": {"code" or "type", "message"}}`, Mistral
+/// `{"object": "error", "type", "code", "message"}` at the top (its `type` names the cause, its `code` is a number)
+/// and, for a key it does not know, `{"detail": "Invalid API Key"}`, which names nothing.
 struct Said {
     status: Option<String>,
     message: Option<String>,
@@ -159,7 +179,10 @@ impl Said {
     /// which the HTTP status then decides. The statuses are ElevenLabs' (`detail.status`, `detail.code` in its errors
     /// reference) and OpenAI's (`error.code`, else `error.type`: a spent quota is `insufficient_quota` in both, and
     /// answers 429 like a rate limit does; `rate_limit_exceeded` and `slow_down` are the rate limit, which the HTTP
-    /// status already tells).
+    /// status already tells). And Mistral's (`type`, its error glossary): every billing hold it answers 402 is a
+    /// quota, which the HTTP status already tells, but it answers a spend check that billing denied with 403; and a
+    /// plan with no API usage (402), an organization inactive or not yet activated (403) and a model it does not let the
+    /// key use (`invalid_model`, 400) are the plan's.
     fn named(&self, kind: Kind) -> Option<&'static str> {
         Some(match (self.status.as_deref()?, kind) {
             (
@@ -169,7 +192,8 @@ impl Said {
                 | "credit_balance_exhausted"
                 | "organization_spend_limit_exceeded"
                 | "project_spend_limit_exceeded"
-                | "organization_usage_limit_exceeded",
+                | "organization_usage_limit_exceeded"
+                | "billing_spend_check_denied",
                 _,
             ) => "provider-quota",
             ("missing_permissions" | "insufficient_permissions", Listing) => {
@@ -183,7 +207,11 @@ impl Said {
                 | "subscription_required"
                 | "detected_unusual_activity"
                 | "model_not_found"
-                | "unsupported_country_region_territory",
+                | "unsupported_country_region_territory"
+                | "invalid_model"
+                | "billing_no_api_budget_configured"
+                | "billing_organization_inactive"
+                | "billing_api_tier_pending",
                 _,
             ) => "plan-not-allowed",
             _ => return None,
@@ -193,15 +221,28 @@ impl Said {
 
 fn said(body: &[u8]) -> Option<Said> {
     let body: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let detail = [&body["detail"], &body["error"]]
+    let nested = [&body["detail"], &body["error"]]
         .into_iter()
-        .find(|detail| detail.is_object())?;
-    let text = |field: &str| detail[field].as_str().map(str::to_owned);
-    let said = Said {
-        status: text("status")
-            .or_else(|| text("code"))
-            .or_else(|| text("type")),
-        message: text("message"),
+        .find(|detail| detail.is_object());
+    let text = |detail: &serde_json::Value, field: &str| detail[field].as_str().map(str::to_owned);
+    let said = match nested {
+        Some(detail) => Said {
+            status: text(detail, "status")
+                .or_else(|| text(detail, "code"))
+                .or_else(|| text(detail, "type")),
+            message: text(detail, "message"),
+        },
+        // Mistral's, at the top: its `type` names the cause, where its `code` is a number.
+        None if body["object"]
+            .as_str()
+            .is_some_and(|object| object.eq_ignore_ascii_case("error")) =>
+        {
+            Said {
+                status: text(&body, "type").or_else(|| text(&body, "code")),
+                message: text(&body, "message"),
+            }
+        }
+        None => return None,
     };
     (said.status.is_some() || said.message.is_some()).then_some(said)
 }
@@ -348,4 +389,88 @@ pub(crate) fn pcm16(bytes: &[u8]) -> Vec<f32> {
         .iter()
         .map(|sample| f32::from(i16::from_le_bytes(*sample)) / 32_768.0)
         .collect()
+}
+
+/// A WAV file's samples, mono in [-1, 1], and their rate: what a provider that answers speech as a WAV file sent, in
+/// the encoding its header states (integer PCM of 16, 24 or 32 bits, or floats of 32 or 64), so that nothing about the
+/// samples is assumed. Fails with why, for a developer, on a file that is not one, has more than one channel or holds
+/// another encoding. A data chunk whose size runs past the file (a header written before the length was known) is read
+/// to the end of the file.
+///
+/// Native builds only, as the one provider that asks for it (Mistral) is.
+#[cfg(native)]
+pub(crate) fn wav_samples(bytes: &[u8]) -> std::result::Result<(u32, Vec<f32>), String> {
+    let le16 = |at: &[u8]| u16::from_le_bytes([at[0], at[1]]);
+    let le32 = |at: &[u8]| u32::from_le_bytes([at[0], at[1], at[2], at[3]]);
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("not a WAV file".to_owned());
+    }
+    // (encoding, channels, rate, bits), from `fmt `.
+    let mut format = None;
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let size = le32(&bytes[at + 4..]) as usize;
+        let body = &bytes[at + 8..];
+        if id == b"fmt " {
+            if size < 16 || body.len() < 16 {
+                return Err("a WAV file with a short format chunk".to_owned());
+            }
+            let mut encoding = le16(body);
+            // WAVE_FORMAT_EXTENSIBLE: the encoding is the first two bytes of its sub-format GUID.
+            if encoding == 0xFFFE && size >= 40 && body.len() >= 26 {
+                encoding = le16(&body[24..]);
+            }
+            format = Some((
+                encoding,
+                le16(&body[2..]),
+                le32(&body[4..]),
+                le16(&body[14..]),
+            ));
+        } else if id == b"data" {
+            let (encoding, channels, rate, bits) =
+                format.ok_or("a WAV file with its data before its format")?;
+            if channels != 1 {
+                return Err(format!("a WAV file of {channels} channels, not one"));
+            }
+            let data = &body[..size.min(body.len())];
+            let samples = match (encoding, bits) {
+                (1, 16) => pcm16(data),
+                (1, 24) => data
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|s| (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0)
+                    .collect(),
+                (1, 32) => data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|s| i32::from_le_bytes(*s) as f32 / 2_147_483_648.0)
+                    .collect(),
+                (3, 32) => data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|s| f32::from_le_bytes(*s))
+                    .collect(),
+                (3, 64) => data
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|s| f64::from_le_bytes(*s) as f32)
+                    .collect(),
+                (encoding, bits) => {
+                    return Err(format!("a WAV file of encoding {encoding} at {bits} bits"))
+                }
+            };
+            return Ok((rate, samples));
+        }
+        // Chunks are padded to an even size.
+        at = at
+            .saturating_add(8)
+            .saturating_add(size)
+            .saturating_add(size % 2);
+    }
+    Err("a WAV file with no data".to_owned())
 }

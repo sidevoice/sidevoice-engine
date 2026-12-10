@@ -20,7 +20,7 @@ speaks its replies, and you answer by voice and can interrupt it — from the so
 **sidevoice-engine** is what runs voice models for Sidevoice: on the device itself, or on a provider's servers. Two
 siblings give it models: a catalogue of local ones, of which it works out which build fits on this machine and takes
 it from absent to ready (installing, loading, and saying why when it cannot), and the remote providers (OpenAI,
-ElevenLabs), which say live which of their models the app's key may use. Either kind is used through the same
+ElevenLabs, Mistral), which say live which of their models the app's key may use. Either kind is used through the same
 capability interfaces; the app supplies the keys, the engine never stores one.
 
 ## How it fits
@@ -232,11 +232,11 @@ let p = smart_turn.as_end_of_turn().expect("end of turn").probability(&turn_so_f
 ## Catalogues: local and remote
 
 Every place models come from is a catalogue, behind one interface (`Engine::catalogs`, `Engine::catalog(id)`):
-`"local"`, the local catalogue, and one per remote provider (`"openai"`, `"elevenlabs"`), which says, live, which of its
-models the app's key may use. A remote model has no builds, no install and no accelerator.
+`"local"`, the local catalogue, and one per remote provider (`"openai"`, `"elevenlabs"`, and natively `"mistral"`),
+which says, live, which of its models the app's key may use. A remote model has no builds, no install and no accelerator.
 
 ```rust
-for catalog in engine.catalogs() { // "local", "elevenlabs", "openai"
+for catalog in engine.catalogs() { // "local", "elevenlabs", "mistral", "openai"
     let status = catalog.status().await; // CatalogStatus { reason?, stale, detail? }
     let speakers = catalog.models(Some(Capability::Tts)).await?; // Vec<Box<dyn ModelInfo>>: id, voices, speed, ...
 }
@@ -279,23 +279,30 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
 - **The listing decides for what it reports; the spec, read at run time, for what it never does, and enriches the
   rest.** Every model ElevenLabs' `/v1/models` says speaks is offered, with its languages; that listing never reports
   speech to text (it lists no Scribe), so ElevenLabs' speech-to-text models are its spec's. OpenAI's lists ids alone,
-  so of those the ones its spec names as speech to text or text to speech are. What the APIs do not say (which models transcribe, where the language goes in a
+  so of those the ones its spec names as speech to text or text to speech are. Mistral's says of each model whether it
+  transcribes or speaks, in the fields its spec defines, and which modes it works in: one that works only in realtime
+  is not offered. What the APIs do not say (which models transcribe, where the language goes in a
   request, the speed range, OpenAI's voices) is read from each provider's official OpenAPI spec (OpenAI's
   `openai-openapi` repository at `main`, about 4.8 MB; ElevenLabs' `api.elevenlabs.io/openapi.json`, about 2.3 MB;
-  both readable from a page), through the host, and kept with the listing. A model the spec has no request of its own
+  both readable from a page; Mistral's `docs.mistral.ai/openapi.yaml`, about 1.6 MB of YAML, which its server does not
+  let a page read, so Mistral is native only: see below), through the host, and kept with the listing. A model the spec has no request of its own
   for follows its kind's general request: a parameter is offered only where that request takes it. A spec that cannot
   be read keeps the last facts and says so (`provider-spec-unreadable`); with none yet, the provider has no models.
 - **ElevenLabs' voices are the account's** (`/v1/voices`: the defaults, and those cloned, designed or added), never
   the shared library: each with its `name`, its languages (its own language label first, then those ElevenLabs
   verified it in) and its gender where its labels state one.
+- **Mistral's voices are its presets and the account's own** (`/v2/audio/voices`, every page): a preset by its `slug`,
+  a saved voice by its `id`, each with its `name`, its languages and its gender where it states female or male. Mistral is
+  **native only**: `docs.mistral.ai` answers its spec without CORS headers, so a page cannot read it (its API itself
+  allows any origin), and the web build does not register the provider at all.
 - **Keys are the app's.** The engine asks the host for a provider's key each time it needs one (`Host::credentials`,
   the `Credentials` trait) and keeps it only for that call. A native app passes where its keys are:
   `NativeHost::new(dir)?.with_credentials(keychain)`, any `Credentials` (the OS keychain on desktop); without, the host
   has none. A page's host may have `credential(provider)`, returning (or resolving to) the key, or `null`, from the
   browser's storage.
 - **Calls go through the host's HTTP** (`Host::http`, the `HttpClient` trait): `reqwest` natively, `fetch` on the web.
-  Loading a remote model makes no call. Speech comes back as 16-bit PCM at 24 kHz; a turn is sent as a 16-bit WAV at
-  16 kHz. Streaming is not used (sidevoice-engine#35).
+  Loading a remote model makes no call. Speech comes back as 16-bit PCM at 24 kHz (Mistral's as a WAV file at 24 kHz,
+  base64 in JSON, read in the encoding its header states); a turn is sent as a 16-bit WAV at 16 kHz. Streaming is not used (sidevoice-engine#35).
 - **What a call fails with** has its codes: `credential-missing`, `credential-rejected` (a key the provider does not
   know), `provider-quota` (an account or key out of credit: a 402, or the provider saying `quota_exceeded`, or
   OpenAI `insufficient_quota`, which it answers with a 429),
@@ -303,7 +310,7 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
   allow the voice or the model, or has the free tier blocked), `rate-limited` (429), the shared
   `transcription-failed`, `speech-failed`, `unknown-voice`, and the host's `request-failed` (no answer) and
   `credentials-failed` (the keys could not be read). What the provider says of a refusal (ElevenLabs' `detail.status`
-  or `detail.code`, OpenAI's `error.code`) decides among them before the HTTP status does: ElevenLabs answers a spent
+  or `detail.code`, OpenAI's `error.code`, Mistral's `type`) decides among them before the HTTP status does: ElevenLabs answers a spent
   quota, a missing permission and a blocked free tier with a 401, which is not a key it rejects. An error the provider
   caused also carries what it said, its own code and message (`Error::detail`; `detail` on the npm package's errors),
   for the app to show as it is (a toast).
@@ -325,9 +332,11 @@ The catalogue, the installer, the lifecycle and the native host work, and so do 
 | `onnxruntime` | end of turn with smart-turn v3 | the CPU, natively | `ort` (safe API, no runtime of its own) over the ONNX Runtime sherpa-onnx already links (on iOS, the shared `onnxruntime.framework` it loads) |
 | `transformers-js` | speech to text with Whisper; text to speech with Kokoro (Spanish included, through eSpeak NG) and Supertonic 2; voice activity with Silero (its ONNX Runtime Web, run window by window); end of turn with smart-turn | WebGPU or WebAssembly, in the browser | the npm package's `@huggingface/transformers`, imported when a model loads |
 
-And two remote providers, natively and in the browser, through the host's HTTP with the app's key: OpenAI (speech to
-text and text to speech, `/v1/audio/transcriptions` and `/v1/audio/speech`) and ElevenLabs (Scribe, and text to
-speech with the account's voices, `/v1/speech-to-text` and `/v1/text-to-speech`).
+And three remote providers, through the host's HTTP with the app's key: OpenAI (speech to text and text to speech,
+`/v1/audio/transcriptions` and `/v1/audio/speech`) and ElevenLabs (Scribe, and text to speech with the account's
+voices, `/v1/speech-to-text` and `/v1/text-to-speech`), natively and in the browser; and Mistral (Voxtral speech to
+text and text to speech, `/v1/audio/transcriptions` and `/v1/audio/speech`), natively only: a page cannot read its spec,
+so the web build does not have it.
 
 In the browser the page's host stores files in OPFS and downloads them with `fetch`. MLX is a stub: its builds are listed
 as not running here (`not-implemented`), so none is recommended or downloaded.
@@ -353,9 +362,10 @@ src/            the crate sidevoice-engine, one package per concept (`x.rs` is t
                   rules), smart_turn (smart-turn's input, Whisper's log-mel features), implementations/ (one file
                   per backend)
   provider.rs     the remote providers, one catalogue each: Adapter (what each provider implements), RemoteModelInfo (a
-                  model as listed); provider/: api (the provider's API through the host, forms, PCM, its spec), facts
+                  model as listed); provider/: api (the provider's API through the host, forms, PCM, WAV, its spec), facts
                   (what its spec says, and the readers of a spec), listing (spec facts and listing in memory, their
-                  ages), registry, remote_model (RemoteModel), openai, elevenlabs (each with its spec's derivation)
+                  ages), registry, remote_model (RemoteModel), openai, elevenlabs, mistral (each with its spec's
+                  derivation)
   capability.rs   the capability interfaces every catalogue's models hand out: Stt, Tts, and the model in memory behind them;
                   capability/: vad (Vad, VadStream and their values), end_of_turn (EndOfTurn), audio (Audio,
                   resampling)

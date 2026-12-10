@@ -1,14 +1,14 @@
 //! Remote providers, the catalogue's sibling: where models that run on someone else's servers come from (OpenAI,
-//! ElevenLabs). The catalogue says which local models exist and how to install them; a provider says, live, which of
-//! its models the app's key may use. A remote model has no builds, no install and no accelerator, and is used through
-//! the same capability interfaces as a local one ([`Stt`](crate::Stt), [`Tts`](crate::Tts), ...).
+//! ElevenLabs, Mistral). The catalogue says which local models exist and how to install them; a provider says, live,
+//! which of its models the app's key may use. A remote model has no builds, no install and no accelerator, and is used
+//! through the same capability interfaces as a local one ([`Stt`](crate::Stt), [`Tts`](crate::Tts), ...).
 //!
-//! Each provider is one file (`openai.rs`, `elevenlabs.rs`) with its [`Adapter`], which registers itself as backends
-//! do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec and derives from it
-//! what the API does not say (`facts`), lists its provider's models and voices through the host ([`Api`]: the host's
-//! HTTP, with the key the host hands over for each call), keeps to what the spec describes, and makes the model that
-//! calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`); each provider is one
-//! of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
+//! Each provider is one file (`openai.rs`, `elevenlabs.rs`, `mistral.rs`) with its [`Adapter`], which registers itself
+//! as backends do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec and
+//! derives from it what the API does not say (`facts`), lists its provider's models and voices through the host
+//! ([`Api`]: the host's HTTP, with the key the host hands over for each call), keeps to what the spec describes, and
+//! makes the model that calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`);
+//! each provider is one of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
 //!
 //! Inside: `api` (the provider's API through the host, and the bodies it takes), `facts`, `listing` (the cache and its
 //! ages), `registry`, `remote_model` ([`RemoteModel`]) and one file per provider.
@@ -25,6 +25,10 @@ mod api;
 mod elevenlabs;
 mod facts;
 pub(crate) mod listing;
+// Native builds only: a page cannot read Mistral's spec (`docs.mistral.ai` serves it without CORS headers), so in
+// the web build the provider could list nothing and is not registered at all.
+#[cfg(native)]
+mod mistral;
 mod openai;
 mod registry;
 mod remote_model;
