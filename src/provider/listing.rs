@@ -246,7 +246,8 @@ impl Listing {
         };
     }
 
-    /// The provider as listed: its models with its voices on each text-to-speech one. A listing's own status comes
+    /// The provider as listed: its models with its voices on each text-to-speech one that has none of its own (a
+    /// provider whose voices are models, Deepgram's, lists each model with its own). A listing's own status comes
     /// first; a spec that was not read is said when the listing is otherwise current; and a provider that has never
     /// been listed, with nothing said why (its first listing is yet to land), reads as one not reached.
     fn describe(&self) -> Listed {
@@ -255,7 +256,7 @@ impl Listing {
             .iter()
             .cloned()
             .map(|mut model| {
-                if model.capabilities.contains(&Capability::Tts) {
+                if model.capabilities.contains(&Capability::Tts) && model.voices.is_empty() {
                     model.voices.clone_from(&self.voices);
                 }
                 model

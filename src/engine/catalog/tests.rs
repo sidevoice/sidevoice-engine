@@ -19,9 +19,18 @@ fn the_local_catalogue_comes_first_then_each_provider_and_any_other_id_is_not_fo
         Engine::new(Box::new(MemoryHost::default()), vec![Box::new(FakeCatalog)]).expect("engine");
     let catalogs = engine.catalogs();
     let ids: Vec<_> = catalogs.iter().map(|catalog| catalog.id()).collect();
-    assert_eq!(ids, [LOCAL_CATALOG, "elevenlabs", "openai"]);
     let names: Vec<_> = catalogs.iter().map(|catalog| catalog.name()).collect();
-    assert_eq!(names, [None, Some("ElevenLabs"), Some("OpenAI")]);
+    // Deepgram natively alone: a page cannot list its models.
+    if cfg!(native) {
+        assert_eq!(ids, [LOCAL_CATALOG, "deepgram", "elevenlabs", "openai"]);
+        assert_eq!(
+            names,
+            [None, Some("Deepgram"), Some("ElevenLabs"), Some("OpenAI")]
+        );
+    } else {
+        assert_eq!(ids, [LOCAL_CATALOG, "elevenlabs", "openai"]);
+        assert_eq!(names, [None, Some("ElevenLabs"), Some("OpenAI")]);
+    }
     let missing = engine.catalog("nobody").map(drop).map_err(|e| e.code);
     assert_eq!(missing, Err("catalog-not-found"));
 

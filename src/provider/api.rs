@@ -138,7 +138,8 @@ impl Kind {
 }
 
 /// What a provider says when it refuses: its own status or code, and its message. ElevenLabs answers
-/// `{"detail": {"status" or "code", "message"}}`, OpenAI `{"error": {"code" or "type", "message"}}`.
+/// `{"detail": {"status" or "code", "message"}}`, OpenAI `{"error": {"code" or "type", "message"}}`, Deepgram
+/// `{"err_code", "err_msg"}` or, in its newer shape, `{"category", "message"}` at the top.
 struct Said {
     status: Option<String>,
     message: Option<String>,
@@ -159,7 +160,8 @@ impl Said {
     /// which the HTTP status then decides. The statuses are ElevenLabs' (`detail.status`, `detail.code` in its errors
     /// reference) and OpenAI's (`error.code`, else `error.type`: a spent quota is `insufficient_quota` in both, and
     /// answers 429 like a rate limit does; `rate_limit_exceeded` and `slow_down` are the rate limit, which the HTTP
-    /// status already tells).
+    /// status already tells); and Deepgram's `err_code` (`INSUFFICIENT_PERMISSIONS`, which it answers with a 401 for a
+    /// key without a permission and a 403 for a project without the model: neither is a key it does not know).
     fn named(&self, kind: Kind) -> Option<&'static str> {
         Some(match (self.status.as_deref()?, kind) {
             (
@@ -172,10 +174,14 @@ impl Said {
                 | "organization_usage_limit_exceeded",
                 _,
             ) => "provider-quota",
-            ("missing_permissions" | "insufficient_permissions", Listing) => {
-                "listing-not-permitted"
-            }
-            ("missing_permissions" | "insufficient_permissions", Call(_)) => "permission-missing",
+            (
+                "missing_permissions" | "insufficient_permissions" | "INSUFFICIENT_PERMISSIONS",
+                Listing,
+            ) => "listing-not-permitted",
+            (
+                "missing_permissions" | "insufficient_permissions" | "INSUFFICIENT_PERMISSIONS",
+                Call(_),
+            ) => "permission-missing",
             (
                 "voice_access_denied"
                 | "model_access_denied"
@@ -193,6 +199,9 @@ impl Said {
 
 fn said(body: &[u8]) -> Option<Said> {
     let body: serde_json::Value = serde_json::from_slice(body).ok()?;
+    if let Some(said) = deepgram(&body) {
+        return Some(said);
+    }
     let detail = [&body["detail"], &body["error"]]
         .into_iter()
         .find(|detail| detail.is_object())?;
@@ -204,6 +213,21 @@ fn said(body: &[u8]) -> Option<Said> {
         message: text("message"),
     };
     (said.status.is_some() || said.message.is_some()).then_some(said)
+}
+
+/// What Deepgram says at the top of its answer (its errors reference): `err_code` and `err_msg` (`error_code` in
+/// one of its examples), or `category` and `message`; `None` for an answer that has no code of either shape.
+fn deepgram(body: &serde_json::Value) -> Option<Said> {
+    let text = |field: &str| body[field].as_str().map(str::to_owned);
+    let status = text("err_code")
+        .or_else(|| text("error_code"))
+        .map(|code| (code, "err_msg"))
+        .or_else(|| text("category").map(|code| (code, "message")));
+    let (status, message) = status?;
+    Some(Said {
+        status: Some(status),
+        message: text(message),
+    })
 }
 
 /// The code for an answer of `status` to a request of `kind`, carrying what the provider said (its own code and
