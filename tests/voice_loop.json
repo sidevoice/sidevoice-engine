@@ -52,7 +52,8 @@
       "whisper-distil-large-v3.5/sherpa-onnx-int8",
       "whisper-distil-large-v3.5/whisper-cpp-fp16",
       "moonshine-tiny/sherpa-onnx-int8",
-      "moonshine-base/sherpa-onnx-int8"
+      "moonshine-base/sherpa-onnx-int8",
+      "omnilingual-asr-ctc-300m-v2/sherpa-onnx-int8"
     ],
     "es": [
       "whisper-base/sherpa-onnx-int8",
@@ -62,7 +63,8 @@
       "parakeet-ultra/sherpa-onnx-int8",
       "whisper-medium/sherpa-onnx-int8",
       "whisper-medium/whisper-cpp-q5_0",
-      "whisper-large-v3-turbo/whisper-cpp-q8_0"
+      "whisper-large-v3-turbo/whisper-cpp-q8_0",
+      "omnilingual-asr-ctc-300m-v2/sherpa-onnx-int8"
     ]
   },
   "end_of_turn": {

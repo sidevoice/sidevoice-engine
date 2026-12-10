@@ -214,6 +214,7 @@ fn the_bundled_catalogue_offers_every_model_on_this_platforms_backends() {
                 "fastconformer-es-large",
                 "moonshine-base",
                 "moonshine-tiny",
+                "omnilingual-asr-ctc-300m-v2",
                 "parakeet-tdt-0.6b-v2",
                 "parakeet-tdt-0.6b-v3",
                 "parakeet-tdt_ctc-110m",
