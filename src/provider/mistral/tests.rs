@@ -20,6 +20,7 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 fn spec() -> Value {
     json!({
         "paths": {
+            "/v1/audio/transcriptions": { "post": { "operationId": "audio_api_v1_transcriptions_post" } },
             "/v1/audio/speech": { "post": { "responses": { "200": { "content": {
                 "application/json": { "schema": { "type": "object", "properties": {
                     "audio_data": { "type": "string", "description": "Base64 encoded audio data" },
@@ -45,6 +46,24 @@ fn spec() -> Value {
                 "audio_transcription": { "type": "boolean" },
                 "audio_transcription_realtime": { "type": "boolean" },
                 "audio_speech": { "type": "boolean" },
+            }},
+            "BaseModelCard": { "properties": {
+                "id": { "type": "string" },
+                "capabilities": { "$ref": "#/components/schemas/ModelCapabilities" },
+                "audio_transcription_capabilities": { "anyOf": [
+                    { "$ref": "#/components/schemas/AudioTranscriptionCapabilities" }, { "type": "null" },
+                ]},
+                "audio_speech_capabilities": { "anyOf": [
+                    { "$ref": "#/components/schemas/AudioSpeechCapabilities" }, { "type": "null" },
+                ]},
+            }},
+            "AudioTranscriptionCapabilities": { "properties": {
+                "modes": { "type": "array", "items": { "type": "string" } },
+                "languages": { "type": "array", "items": { "type": "string" } },
+            }},
+            "AudioSpeechCapabilities": { "properties": {
+                "modes": { "type": "array", "items": { "type": "string" } },
+                "response_formats": { "type": "array", "items": { "type": "string" } },
             }},
         }},
     })
@@ -145,6 +164,50 @@ fn its_facts_come_from_its_spec_and_a_spec_without_them_is_unreadable() {
         &["components", "schemas", "AudioTranscriptionRequest"],
         &["paths", "/v2/audio/voices"],
         &["paths", "/v1/audio/speech"],
+        &["paths", "/v1/audio/transcriptions"],
+        &[
+            "components",
+            "schemas",
+            "BaseModelCard",
+            "properties",
+            "audio_transcription_capabilities",
+        ],
+        &[
+            "components",
+            "schemas",
+            "BaseModelCard",
+            "properties",
+            "audio_speech_capabilities",
+        ],
+        &[
+            "components",
+            "schemas",
+            "AudioTranscriptionCapabilities",
+            "properties",
+            "modes",
+        ],
+        &[
+            "components",
+            "schemas",
+            "AudioTranscriptionCapabilities",
+            "properties",
+            "languages",
+        ],
+        &[
+            "components",
+            "schemas",
+            "AudioSpeechCapabilities",
+            "properties",
+            "modes",
+        ],
+        &[
+            "components",
+            "schemas",
+            "AudioSpeechCapabilities",
+            "properties",
+            "response_formats",
+        ],
+        &["components", "schemas", "AudioSpeechCapabilities"],
     ] {
         assert_eq!(broken(path), Err("provider-spec-unreadable"), "{path:?}");
     }
@@ -168,7 +231,7 @@ fn its_facts_come_from_its_spec_and_a_spec_without_them_is_unreadable() {
 }
 
 /// A part of Mistral's `GET /v1/models` answer: a chat model, an offline and a realtime-only transcriber, a speaker,
-/// and a model whose listing gives no details.
+/// a model whose listing gives no details, and models whose details list no mode or no format at all.
 const MODELS: &[u8] = br#"{"object": "list", "data": [
     {"id": "mistral-small-latest", "capabilities": {"completion_chat": true, "audio_transcription": false, "audio_speech": false}},
     {"id": "voxtral-mini-tts-3-0", "capabilities": {"audio_speech": true},
@@ -179,7 +242,15 @@ const MODELS: &[u8] = br#"{"object": "list", "data": [
      "audio_transcription_capabilities": {"modes": ["realtime"], "languages": ["en"]}},
     {"id": "voxtral-small-transcribe-3", "capabilities": {"audio_transcription": true}, "audio_transcription_capabilities": null},
     {"id": "voxtral-tts-mp3-only", "capabilities": {"audio_speech": true},
-     "audio_speech_capabilities": {"modes": ["offline"], "response_formats": ["mp3"]}}
+     "audio_speech_capabilities": {"modes": ["offline"], "response_formats": ["mp3"]}},
+    {"id": "voxtral-transcribe-no-modes", "capabilities": {"audio_transcription": true},
+     "audio_transcription_capabilities": {"modes": [], "languages": ["en"]}},
+    {"id": "voxtral-tts-no-modes", "capabilities": {"audio_speech": true},
+     "audio_speech_capabilities": {"modes": [], "response_formats": ["wav"]}},
+    {"id": "voxtral-tts-no-formats", "capabilities": {"audio_speech": true},
+     "audio_speech_capabilities": {"modes": ["offline"], "response_formats": []}},
+    {"id": "voxtral-tts-unstated", "capabilities": {"audio_speech": true},
+     "audio_speech_capabilities": {"instruction": false}}
 ]}"#;
 
 #[test]
@@ -216,8 +287,10 @@ fn the_listing_keeps_the_models_it_flags_as_audio_that_work_on_a_whole_recording
             ),
             ("voxtral-small-transcribe-3", vec![Capability::Stt], Vec::new(), None),
             ("voxtral-mini-tts-3-0", vec![Capability::Tts], Vec::new(), None),
+            ("voxtral-tts-unstated", vec![Capability::Tts], Vec::new(), None),
         ],
-        "speech to text first, each in the listing's order; no chat model, no realtime-only one, no speaker without wav"
+        "speech to text first, each in the listing's order; no chat model, no realtime-only one, no speaker without wav, \
+         and an empty list of modes or formats supports nothing (a field left out restricts nothing)"
     );
     let request = &provider.requests()[0];
     assert_eq!(

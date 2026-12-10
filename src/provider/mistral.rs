@@ -109,12 +109,13 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 /// Whether a listed model's `capabilities` (its `audio_transcription_capabilities` or `audio_speech_capabilities`)
-/// let it be offered: it works offline (or the listing does not say), and offers the speech format where it lists
-/// formats (`formats`, the field that lists them, for a speaker).
+/// let it be offered: it works offline, and offers the speech format where it lists formats (`formats`, the field
+/// that lists them, for a speaker). A field the listing leaves out (or null) restricts nothing; a list it gives, even
+/// an empty one, is what the model supports, so an empty list supports nothing.
 fn usable(capabilities: &Value, formats: Option<&str>) -> bool {
-    let named = |field: &str, wanted: &str| {
-        let listed = strings(&capabilities[field]);
-        listed.is_empty() || listed.iter().any(|value| value == wanted)
+    let named = |field: &str, wanted: &str| match &capabilities[field] {
+        Value::Null => true,
+        listed => strings(listed).iter().any(|value| value == wanted),
     };
     named("modes", OFFLINE) && formats.is_none_or(|field| named(field, SPEECH_FORMAT))
 }
@@ -129,11 +130,30 @@ impl Adapter for Mistral {
     fn facts(&self, spec: &Value) -> Result<Facts> {
         let transcription = facts::schema(spec, "AudioTranscriptionRequest")?;
         let speech = facts::schema(spec, "SpeechRequest")?;
-        let capabilities = facts::schema(spec, "ModelCapabilities")?;
-        // The listing's flags its models are told apart by.
-        let flagged = ["audio_transcription", "audio_speech"]
-            .iter()
-            .all(|flag| capabilities["properties"].get(flag).is_some());
+        // What the listing is read by: the flags its models are told apart by, the details each audio model has, and
+        // in them the fields a model is offered by (`usable`) and its languages are read from.
+        let fields = |name: &str, fields: &[&str]| -> Result<bool> {
+            let schema = facts::schema(spec, name)?;
+            Ok(fields
+                .iter()
+                .all(|field| schema["properties"].get(field).is_some()))
+        };
+        let listing = fields(
+            "ModelCapabilities",
+            &["audio_transcription", "audio_speech"],
+        )? && fields(
+            "BaseModelCard",
+            &[
+                "capabilities",
+                "audio_transcription_capabilities",
+                "audio_speech_capabilities",
+            ],
+        )? && fields("AudioTranscriptionCapabilities", &["modes", "languages"])?
+            && fields("AudioSpeechCapabilities", &["modes", "response_formats"])?;
+        // The two calls themselves.
+        let calls = spec["paths"]["/v1/audio/transcriptions"]
+            .get("post")
+            .is_some();
         let formats = facts::strings(spec, &speech["properties"]["response_format"]);
         let path = &spec["paths"]["/v1/audio/speech"]["post"];
         let answer = facts::object(
@@ -141,7 +161,8 @@ impl Adapter for Mistral {
             &path["responses"]["200"]["content"]["application/json"]["schema"],
         );
         let voices = spec["paths"][VOICES].get("get").is_some();
-        if !flagged
+        if !listing
+            || !calls
             || !formats.iter().any(|format| format == SPEECH_FORMAT)
             || speech["properties"].get("voice_id").is_none()
             || answer["properties"].get("audio_data").is_none()
