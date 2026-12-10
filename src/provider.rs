@@ -25,6 +25,9 @@ mod api;
 mod elevenlabs;
 mod facts;
 pub(crate) mod listing;
+// Native builds only: a page cannot read Mistral's spec (`docs.mistral.ai` serves it without CORS headers), so in
+// the web build the provider could list nothing and is not registered at all.
+#[cfg(native)]
 mod mistral;
 mod openai;
 mod registry;

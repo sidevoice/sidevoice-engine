@@ -1,7 +1,9 @@
 //! What every provider's API shares: how its answers' statuses read, forms, audio in and out, language tags, JSON
 //! answers.
 
-use super::{pcm16, primary_subtag, text, wav, wav_samples, Form};
+#[cfg(native)]
+use super::wav_samples;
+use super::{pcm16, primary_subtag, text, wav, Form};
 use crate::host::HttpRequest;
 use crate::test_support::{block_on, logged, remote_api};
 
@@ -299,7 +301,8 @@ fn a_refusal_named_at_the_top_of_the_body_is_read_by_its_type() {
     );
 }
 
-/// A WAV file is read in the encoding its header states, mono only.
+/// A WAV file is read in the encoding its header states, mono only. Native only, as the reader is.
+#[cfg(native)]
 #[test]
 fn a_wav_file_is_read_by_its_header() {
     // `fmt ` then `data`, with a `LIST` chunk of odd size (padded) between them.

@@ -232,8 +232,8 @@ let p = smart_turn.as_end_of_turn().expect("end of turn").probability(&turn_so_f
 ## Catalogues: local and remote
 
 Every place models come from is a catalogue, behind one interface (`Engine::catalogs`, `Engine::catalog(id)`):
-`"local"`, the local catalogue, and one per remote provider (`"openai"`, `"elevenlabs"`, `"mistral"`), which says,
-live, which of its models the app's key may use. A remote model has no builds, no install and no accelerator.
+`"local"`, the local catalogue, and one per remote provider (`"openai"`, `"elevenlabs"`, and natively `"mistral"`),
+which says, live, which of its models the app's key may use. A remote model has no builds, no install and no accelerator.
 
 ```rust
 for catalog in engine.catalogs() { // "local", "elevenlabs", "mistral", "openai"
@@ -285,16 +285,16 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
   request, the speed range, OpenAI's voices) is read from each provider's official OpenAPI spec (OpenAI's
   `openai-openapi` repository at `main`, about 4.8 MB; ElevenLabs' `api.elevenlabs.io/openapi.json`, about 2.3 MB;
   both readable from a page; Mistral's `docs.mistral.ai/openapi.yaml`, about 1.6 MB of YAML, which its server does not
-  let a page read: see Mistral below), through the host, and kept with the listing. A model the spec has no request of its own
+  let a page read, so Mistral is native only: see below), through the host, and kept with the listing. A model the spec has no request of its own
   for follows its kind's general request: a parameter is offered only where that request takes it. A spec that cannot
   be read keeps the last facts and says so (`provider-spec-unreadable`); with none yet, the provider has no models.
 - **ElevenLabs' voices are the account's** (`/v1/voices`: the defaults, and those cloned, designed or added), never
   the shared library: each with its `name`, its languages (its own language label first, then those ElevenLabs
   verified it in) and its gender where its labels state one.
 - **Mistral's voices are its presets and the account's own** (`/v2/audio/voices`, every page): a preset by its `slug`,
-  a saved voice by its `id`, each with its `name`, its languages and its gender where it states female or male. In the
-  browser, Mistral reads as `provider-spec-unreadable`: `docs.mistral.ai` answers its spec without CORS headers, so a
-  page cannot read it (its API itself allows any origin).
+  a saved voice by its `id`, each with its `name`, its languages and its gender where it states female or male. Mistral is
+  **native only**: `docs.mistral.ai` answers its spec without CORS headers, so a page cannot read it (its API itself
+  allows any origin), and the web build does not register the provider at all.
 - **Keys are the app's.** The engine asks the host for a provider's key each time it needs one (`Host::credentials`,
   the `Credentials` trait) and keeps it only for that call. A native app passes where its keys are:
   `NativeHost::new(dir)?.with_credentials(keychain)`, any `Credentials` (the OS keychain on desktop); without, the host
@@ -335,8 +335,8 @@ The catalogue, the installer, the lifecycle and the native host work, and so do 
 And three remote providers, through the host's HTTP with the app's key: OpenAI (speech to text and text to speech,
 `/v1/audio/transcriptions` and `/v1/audio/speech`) and ElevenLabs (Scribe, and text to speech with the account's
 voices, `/v1/speech-to-text` and `/v1/text-to-speech`), natively and in the browser; and Mistral (Voxtral speech to
-text and text to speech, `/v1/audio/transcriptions` and `/v1/audio/speech`), natively: in the browser its spec cannot
-be read.
+text and text to speech, `/v1/audio/transcriptions` and `/v1/audio/speech`), natively only: a page cannot read its spec,
+so the web build does not have it.
 
 In the browser the page's host stores files in OPFS and downloads them with `fetch`. MLX is a stub: its builds are listed
 as not running here (`not-implemented`), so none is recommended or downloaded.

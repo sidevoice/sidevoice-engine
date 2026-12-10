@@ -396,6 +396,9 @@ pub(crate) fn pcm16(bytes: &[u8]) -> Vec<f32> {
 /// samples is assumed. Fails with why, for a developer, on a file that is not one, has more than one channel or holds
 /// another encoding. A data chunk whose size runs past the file (a header written before the length was known) is read
 /// to the end of the file.
+///
+/// Native builds only, as the one provider that asks for it (Mistral) is.
+#[cfg(native)]
 pub(crate) fn wav_samples(bytes: &[u8]) -> std::result::Result<(u32, Vec<f32>), String> {
     let le16 = |at: &[u8]| u16::from_le_bytes([at[0], at[1]]);
     let le32 = |at: &[u8]| u32::from_le_bytes([at[0], at[1], at[2], at[3]]);
