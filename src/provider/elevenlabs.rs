@@ -185,6 +185,7 @@ impl Adapter for ElevenLabs {
             languages: languages(id),
             voices: Vec::new(),
             speed: facts.of(capability, id).range(),
+            multilingual: Vec::new(),
         };
         let speakers = listed
             .iter()

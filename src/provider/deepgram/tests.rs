@@ -21,8 +21,9 @@ const SPEAK_URL: &str = "https://api.deepgram.com/v1/speak";
 
 /// `/v1/models` as Deepgram shapes it: a public model in two batch language groups and one streaming-only group, a
 /// public model left without `batch`, a public model whose only entry is streaming, a model the spec does not name
-/// (private), a public one with its languages given empty; and voices of two architectures, tagged feminine,
-/// masculine, both and neither.
+/// (private), a public one with its languages given empty, multilingual entries (a batch one naming languages a
+/// single-language entry also names and one it does not, and a streaming-only one); and voices of two architectures,
+/// tagged feminine, masculine, both and neither, and one the spec's `/v1/speak` does not enumerate.
 const MODELS: &[u8] = br#"{
   "stt": [
     {"name": "general", "canonical_name": "nova-3-general", "architecture": "nova-3", "languages": ["en", "en-US"],
@@ -38,7 +39,13 @@ const MODELS: &[u8] = br#"{
      "batch": true, "streaming": true},
     {"name": "phonecall", "canonical_name": "phonecall", "architecture": "base", "languages": [],
      "batch": true, "streaming": true},
-    {"name": "nameless", "architecture": "base", "languages": ["en"], "batch": true}
+    {"name": "nameless", "architecture": "base", "languages": ["en"], "batch": true},
+    {"name": "medical", "canonical_name": "nova-3-medical", "architecture": "nova-3", "languages": ["en", "es", "fr"],
+     "batch": true, "streaming": false, "multilingual": true},
+    {"name": "general", "canonical_name": "nova-3-general", "architecture": "nova-3", "languages": ["en", "es", "de"],
+     "batch": true, "streaming": false, "multilingual": true},
+    {"name": "medical", "canonical_name": "nova-3-medical", "architecture": "nova-3", "languages": ["it"],
+     "batch": false, "streaming": true, "multilingual": true}
   ],
   "tts": [
     {"name": "thalia", "canonical_name": "aura-2-thalia-en", "architecture": "aura-2", "languages": ["en", "en-US"],
@@ -51,12 +58,32 @@ const MODELS: &[u8] = br#"{
      "metadata": {"tags": ["feminine", "masculine"]}},
     {"name": "plain", "canonical_name": "aura-2-plain-en", "architecture": "aura-2", "languages": []},
     {"name": "nameless", "architecture": "aura-2", "languages": ["en"]},
-    {"name": "loose", "canonical_name": "loose-voice", "languages": ["en"]}
+    {"name": "loose", "canonical_name": "loose-voice", "languages": ["en"]},
+    {"name": "leon", "canonical_name": "aura-2-leon-es", "architecture": "aura-2", "languages": ["es"],
+     "metadata": {"tags": ["masculine"]}}
   ]
 }"#;
 
-/// The parts of Deepgram's spec its facts come from, shaped as the spec shapes them (`$ref`s and `oneOf`s included).
+/// The parts of Deepgram's spec its facts come from, shaped as the spec shapes them (`$ref`s and `oneOf`s included),
+/// each operation keyed with `ApiKeyAuth`.
 fn spec() -> Value {
+    let mut spec = unkeyed();
+    spec["components"]["securitySchemes"] = json!({
+        "ApiKeyAuth": { "type": "apiKey", "in": "header", "name": "Authorization",
+                        "description": "Use `Authorization: Token <API_KEY>`" },
+        "JwtAuth": { "type": "http", "scheme": "bearer" },
+    });
+    for (path, method) in [
+        ("/v1/listen", "post"),
+        ("/v1/speak", "post"),
+        ("/v1/models", "get"),
+    ] {
+        spec["paths"][path][method]["security"] = json!([{ "ApiKeyAuth": [] }]);
+    }
+    spec
+}
+
+fn unkeyed() -> Value {
     let query = |name: &str, schema: Value| json!({ "name": name, "in": "query", "required": false, "schema": schema });
     json!({
         "paths": {
@@ -64,6 +91,9 @@ fn spec() -> Value {
                 "parameters": [
                     query("callback", json!({ "type": "string" })),
                     query("language", json!({ "type": "string", "default": "en" })),
+                    { "name": "language_hint", "in": "query", "required": false,
+                      "description": "Biases language detection on Nova-3 multilingual (`model=nova-3&language=multi`).",
+                      "schema": { "type": "string" } },
                     query("model", json!({ "$ref": "#/components/schemas/ListenModel", "default": "base-general" })),
                 ],
                 "requestBody": { "content": { "application/json": {
@@ -79,7 +109,7 @@ fn spec() -> Value {
                         { "type": "string", "enum": ["none"] }, { "type": "string", "enum": ["wav"] },
                     ]})),
                     query("encoding", json!({ "$ref": "#/components/schemas/SpeakEncoding" })),
-                    query("model", json!({ "type": "string", "enum": ["aura-2-thalia-en"] })),
+                    query("model", json!({ "$ref": "#/components/schemas/SpeakModel" })),
                     query("sample_rate", json!({ "oneOf": [
                         { "type": "string", "enum": ["8000", "16000", "24000"] }, { "type": "string", "enum": ["8000"] },
                     ]})),
@@ -110,6 +140,9 @@ fn spec() -> Value {
             "Alternative": { "type": "object", "properties": { "transcript": { "type": "string" } } },
             "SpeakEncoding": { "oneOf": [
                 { "type": "string", "enum": ["linear16"] }, { "type": "string", "enum": ["mp3"] },
+            ]},
+            "SpeakModel": { "type": "string", "enum": [
+                "aura-asteria-en", "aura-2-thalia-en", "aura-2-agustina-es", "aura-2-javier-es", "aura-2-plain-en",
             ]},
             "SpeakRequest": { "type": "object", "properties": { "text": { "type": "string" } } },
             "Models": { "type": "object", "properties": {
@@ -182,7 +215,18 @@ fn its_facts_are_the_public_models_the_language_parameter_and_the_speed_range() 
         ],
         "the enumerated public models, not the free string"
     );
-    assert!(facts.text_to_speech.is_empty() && facts.voices.is_empty());
+    assert!(facts.text_to_speech.is_empty());
+    assert_eq!(
+        facts.voices,
+        [
+            "aura-asteria-en",
+            "aura-2-thalia-en",
+            "aura-2-agustina-es",
+            "aura-2-javier-es",
+            "aura-2-plain-en"
+        ],
+        "the voices /v1/speak takes"
+    );
     assert_eq!(facts.transcription.language.as_deref(), Some("language"));
     assert_eq!(
         facts.speech.language, None,
@@ -319,6 +363,71 @@ fn a_spec_that_no_longer_says_what_the_adapter_relies_on_is_unreadable() {
                 )
             }),
         ),
+        (
+            "no language hint",
+            Box::new(|spec| without(spec, "/v1/listen", "post", "language_hint")),
+        ),
+        (
+            "multi no longer named",
+            Box::new(|spec| {
+                let index = at(spec, "/v1/listen", "post", "language_hint");
+                spec["paths"]["/v1/listen"]["post"]["parameters"][index]["description"] =
+                    json!("Biases language detection.");
+            }),
+        ),
+        (
+            "no listen body",
+            Box::new(|spec| drop_field(&mut spec["paths"]["/v1/listen"]["post"], "requestBody")),
+        ),
+        (
+            "an empty listen body",
+            Box::new(|spec| {
+                spec["paths"]["/v1/listen"]["post"]["requestBody"]["content"] = json!({})
+            }),
+        ),
+        (
+            "no ApiKeyAuth",
+            Box::new(|spec| drop_field(&mut spec["components"]["securitySchemes"], "ApiKeyAuth")),
+        ),
+        (
+            "the key in the query",
+            Box::new(|spec| {
+                spec["components"]["securitySchemes"]["ApiKeyAuth"]["in"] = json!("query")
+            }),
+        ),
+        (
+            "another header",
+            Box::new(|spec| {
+                spec["components"]["securitySchemes"]["ApiKeyAuth"]["name"] = json!("X-Api-Key")
+            }),
+        ),
+        (
+            "no Token",
+            Box::new(|spec| {
+                spec["components"]["securitySchemes"]["ApiKeyAuth"]["description"] =
+                    json!("Use `Authorization: Bearer <KEY>`")
+            }),
+        ),
+        (
+            "listen not keyed",
+            Box::new(|spec| drop_field(&mut spec["paths"]["/v1/listen"]["post"], "security")),
+        ),
+        (
+            "speak keyed otherwise",
+            Box::new(|spec| {
+                spec["paths"]["/v1/speak"]["post"]["security"] = json!([{ "JwtAuth": [] }])
+            }),
+        ),
+        (
+            "models not keyed",
+            Box::new(|spec| drop_field(&mut spec["paths"]["/v1/models"]["get"], "security")),
+        ),
+        (
+            "the speak model a free string",
+            Box::new(|spec| {
+                spec["components"]["schemas"]["SpeakModel"] = json!({ "type": "string" })
+            }),
+        ),
     ];
     for (what, change) in cases {
         assert_eq!(
@@ -395,11 +504,11 @@ fn public_batch_models_are_offered_once_each_and_voices_make_a_model_per_archite
             (
                 "nova-3-general",
                 Capability::Stt,
-                vec!["en", "en-US", "es", "es-419"],
+                vec!["en", "en-US", "es", "es-419", "de"],
                 vec![],
                 None
             ),
-            ("nova-3-medical", Capability::Stt, vec!["en"], vec![], None),
+            ("nova-3-medical", Capability::Stt, vec!["en", "es", "fr"], vec![], None),
             ("phonecall", Capability::Stt, vec![], vec![], None),
             (
                 "aura-2",
@@ -410,9 +519,23 @@ fn public_batch_models_are_offered_once_each_and_voices_make_a_model_per_archite
             ),
             ("aura", Capability::Tts, vec!["en"], vec!["aura-asteria-en"], speed),
         ],
-        "batch entries of public models, once each with every batch group's languages (not the streaming group's \
-         Tagalog); a model left without `batch` is offered; streaming-only, private and nameless entries are not; then \
-         one model per architecture, in the order first listed, with its voices"
+        "batch entries of public models, once each with every batch group's languages, multilingual ones included \
+         (not the streaming groups' Tagalog and Italian); a model left without `batch` is offered; streaming-only, \
+         private and nameless entries are not; then one model per architecture, in the order first listed, with the \
+         voices the spec's /v1/speak takes (not León)"
+    );
+    let multilingual: Vec<_> = models[..3]
+        .iter()
+        .map(|model| (model.id.as_str(), model.multilingual.clone()))
+        .collect();
+    assert_eq!(
+        multilingual,
+        [
+            ("nova-3-general", vec!["de".to_owned()]),
+            ("nova-3-medical", vec!["es".to_owned(), "fr".to_owned()]),
+            ("phonecall", vec![]),
+        ],
+        "the languages only a multilingual entry names, kept apart"
     );
     let aura_2 = &models[3];
     assert_eq!(
@@ -471,6 +594,52 @@ fn a_spec_whose_public_models_are_given_empty_offers_no_speech_to_text() {
 }
 
 #[test]
+fn a_spec_whose_speak_voices_are_given_empty_offers_no_text_to_speech() {
+    let empty = reads(|spec| spec["components"]["schemas"]["SpeakModel"]["enum"] = json!([]))
+        .expect("facts");
+    assert!(empty.voices.is_empty());
+    let (api, provider) = remote_api("deepgram");
+    provider.key("deepgram", "dg-test");
+    provider.answer(MODELS_URL, 200, MODELS);
+    let models = block_on(Deepgram.models(&api, &empty)).expect("listed");
+    assert!(
+        models
+            .iter()
+            .all(|model| model.capabilities == [Capability::Stt]),
+        "an enumeration given empty takes no voice"
+    );
+}
+
+#[test]
+fn a_language_only_a_multilingual_entry_names_is_asked_for_as_multi() {
+    let mut medical = listener("nova-3-medical", &["en", "en-US", "es", "fr"]);
+    medical.multilingual = vec!["es".to_owned(), "fr".to_owned()];
+    for (language, url) in [
+        (
+            Some("es-ES"),
+            "/v1/listen?model=nova-3-medical&language=multi",
+        ),
+        (Some("fr"), "/v1/listen?model=nova-3-medical&language=multi"),
+        (
+            Some("en-US"),
+            "/v1/listen?model=nova-3-medical&language=en-US",
+        ),
+        (Some("en-GB"), "/v1/listen?model=nova-3-medical&language=en"),
+        (Some("de"), "/v1/listen?model=nova-3-medical"),
+    ] {
+        let (mut model, provider) = open(&medical);
+        provider.answer(LISTEN_URL, 200, HEARD);
+        let stt = model.as_stt().expect("speech to text");
+        block_on(stt.transcribe(&[0.0; 160], language)).expect("heard");
+        assert_eq!(
+            provider.requests()[0].url,
+            format!("https://api.deepgram.com{url}"),
+            "{language:?}"
+        );
+    }
+}
+
+#[test]
 fn without_a_key_nothing_is_asked() {
     let (api, provider) = remote_api("deepgram");
     let listed = block_on(Deepgram.models(&api, &facts())).map_err(|e| e.code);
@@ -520,6 +689,7 @@ fn listener(id: &str, languages: &[&str]) -> RemoteModelInfo {
         languages: languages.iter().map(|tag| (*tag).to_owned()).collect(),
         voices: Vec::new(),
         speed: None,
+        multilingual: Vec::new(),
     }
 }
 
@@ -530,6 +700,7 @@ fn speaker() -> RemoteModelInfo {
         languages: Vec::new(),
         voices: vec![voice("aura-2-thalia-en"), voice("aura-2-agustina-es")],
         speed: Some(SpeedRange { min: 0.7, max: 1.5 }),
+        multilingual: Vec::new(),
     }
 }
 

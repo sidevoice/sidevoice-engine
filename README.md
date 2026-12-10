@@ -281,8 +281,9 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
   speech to text (it lists no Scribe), so ElevenLabs' speech-to-text models are its spec's. OpenAI's lists ids alone,
   so of those the ones its spec names as speech to text or text to speech are. Deepgram's lists each speech-to-text
   model once per language group, with whether it works on a whole recording (`batch`): the public ones its spec
-  enumerates are offered once each, with the languages of their batch groups, and its voices are models, grouped into
-  one text-to-speech model per architecture (`aura-2`). What the APIs do not say (which models transcribe, where the language goes in a
+  enumerates are offered once each, with the languages of their batch groups (a language only a multilingual group
+  names is asked for as `language=multi`), and its voices are models, those its spec enumerates for `/v1/speak`,
+  grouped into one text-to-speech model per architecture (`aura-2`). What the APIs do not say (which models transcribe, where the language goes in a
   request, the speed range, OpenAI's voices) is read from each provider's official OpenAPI spec (OpenAI's
   `openai-openapi` repository at `main`, about 4.8 MB; ElevenLabs' `api.elevenlabs.io/openapi.json`, about 2.3 MB;
   both readable from a page; Deepgram's `developers.deepgram.com/openapi.json`, about 160 kB), through the host, and kept with the listing. A model the spec has no request of its own

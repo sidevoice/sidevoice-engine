@@ -4,11 +4,11 @@
 //! through the same capability interfaces as a local one ([`Stt`](crate::Stt), [`Tts`](crate::Tts), ...).
 //!
 //! Each provider is one file (`openai.rs`, `elevenlabs.rs`, `deepgram.rs`) with its [`Adapter`], which registers
-//! itself as backends do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec and derives from it
-//! what the API does not say (`facts`), lists its provider's models and voices through the host ([`Api`]: the host's
-//! HTTP, with the key the host hands over for each call), keeps to what the spec describes, and makes the model that
-//! calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`); each provider is one
-//! of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
+//! itself as backends do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec
+//! and derives from it what the API does not say (`facts`), lists its provider's models and voices through the host
+//! ([`Api`]: the host's HTTP, with the key the host hands over for each call), keeps to what the spec describes, and
+//! makes the model that calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`);
+//! each provider is one of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
 //!
 //! Inside: `api` (the provider's API through the host, and the bodies it takes), `facts`, `listing` (the cache and its
 //! ages), `registry`, `remote_model` ([`RemoteModel`]) and one file per provider.
@@ -56,6 +56,9 @@ pub struct RemoteModelInfo {
     /// The lowest and the highest speed it speaks at, from the provider's spec; `None` when it takes no speed (a model
     /// that is not text to speech, or Eleven v3). [`Tts::speak`](crate::Tts::speak) keeps a speed within it.
     pub speed: Option<SpeedRange>,
+    /// Of its `languages`, those it handles only in its multilingual mode, which a call asks for as such (Deepgram's
+    /// `language=multi`); empty for a provider without one.
+    pub(crate) multilingual: Vec<String>,
 }
 
 /// What a provider is, as data.

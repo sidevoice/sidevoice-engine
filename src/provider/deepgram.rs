@@ -4,28 +4,37 @@
 //!
 //! - Its facts, from Deepgram's OpenAPI spec (`developers.deepgram.com/openapi.json`), read at run time. Everything the
 //!   adapter relies on must still be there, or the facts fail with `provider-spec-unreadable`:
-//!   - `POST /v1/listen` with its `model` and `language` query parameters, and its answer's transcript
-//!     (`results.channels[].alternatives[].transcript`). The speech-to-text models it may offer are those the `model`
-//!     parameter enumerates ("our public models available to all accounts"): the listing also reports private and
-//!     internal ones, which are not. An enumeration the spec gives empty offers none.
-//!   - `POST /v1/speak` with its `model` query parameter, a JSON body with `text`, and the format speech is asked in:
-//!     `encoding` must still offer `linear16`, `container` `none` and `sample_rate` `24000`. Its `speed` parameter's
-//!     range is the speed range, where it has one.
+//!   - The key: the `ApiKeyAuth` scheme (an `Authorization` header whose description says `Token`), which each of the
+//!     three operations below must still name.
+//!   - `POST /v1/listen` with a request body, its `model` and `language` query parameters, its `language_hint`
+//!     parameter's description still naming `language=multi` (the value a multilingual model is asked with), and its
+//!     answer's transcript (`results.channels[].alternatives[].transcript`). The speech-to-text models it may offer are
+//!     those the `model` parameter enumerates ("our public models available to all accounts"): the listing also
+//!     reports private and internal ones, which are not. An enumeration the spec gives empty offers none. What the spec
+//!     does not say is that the body may be the audio itself: it describes only a JSON body with a URL (see below).
+//!   - `POST /v1/speak` with a JSON body with `text`, and the format speech is asked in: `encoding` must still offer
+//!     `linear16`, `container` `none` and `sample_rate` `24000`. Its `model` parameter must enumerate the voices it
+//!     takes, and only those are offered (an enumeration given empty offers none). Its `speed` parameter's range is
+//!     the speed range, where it has one.
 //!   - `GET /v1/models`, whose answer's `stt` entries must still have `canonical_name`, `languages` and `batch`, and
 //!     whose `tts` entries `canonical_name`, `name`, `architecture`, `languages` and `metadata.tags`.
 //! - Its models: what `GET /v1/models` lists, in its order, speech to text first.
 //!   - Speech to text: each `stt` entry the spec's enumeration names (by its `canonical_name`) that works on a whole
 //!     recording: `batch` true, or left out. The listing gives one entry per model and language group, so a model is
-//!     offered once, with the languages of all its batch entries.
+//!     offered once, with the languages of all its batch entries. Which entry a language comes from is kept: one an
+//!     entry marked `multilingual` alone names is asked for as `language=multi` (the live listing has that flag; the
+//!     spec's schema does not).
 //!   - Text to speech: Deepgram's voices are models (`aura-2-agustina-es`), each a `tts` entry. They are grouped by
 //!     their `architecture` (`aura-2`): each architecture is one text-to-speech model, whose voices are its entries and
-//!     whose languages are theirs. A voice's id is its `canonical_name`, which speech is asked with as the `model`; its
-//!     name is its `name`, its languages its `languages`, and its gender its `metadata.tags` where they say
-//!     `feminine` or `masculine`. So the model carries its own voices, and the provider lists no others.
+//!     whose languages are theirs; a voice the spec's `/v1/speak` does not enumerate is left out. A voice's id is
+//!     its `canonical_name`, which speech is asked with as the `model`; its name is its `name`, its languages its
+//!     `languages`, and its gender its `metadata.tags` where they say `feminine` or `masculine`. So the model carries
+//!     its own voices, and the provider lists no others.
 //! - Speech to text: `POST /v1/listen?model=...`, the turn as a 16-bit WAV at 16 kHz in the body (`audio/wav`, which
 //!   Deepgram's docs describe for a local file; the spec describes only a JSON body with a URL). The language goes in
-//!   the `language` query parameter only for a model whose listing names it: the tag as given when listed, else its
-//!   primary subtag when that is listed. The transcript is the first alternative of the first channel.
+//!   the `language` query parameter only for a model whose listing names it: the tag as given when a single-language
+//!   entry lists it, else its primary subtag when one lists that; else `multi` when only a multilingual entry names
+//!   it. The transcript is the first alternative of the first channel.
 //! - Text to speech: `POST /v1/speak?model=<voice>&encoding=linear16&container=none&sample_rate=24000`, JSON with the
 //!   text, and the speed (within the spec's range) when it is not 1. It answers bare 16-bit mono samples at 24 kHz.
 //!   The voice speaks its own language, and the request takes none.
@@ -58,6 +67,9 @@ const API: &str = "https://api.deepgram.com";
 const SPEECH_ENCODING: &str = "linear16";
 const SPEECH_CONTAINER: &str = "none";
 const SPEECH_RATE: u32 = 24_000;
+
+/// What a multilingual model is asked for in `language`, which the spec must still name (`language=multi`).
+const MULTILINGUAL: &str = "multi";
 
 struct Deepgram;
 
@@ -158,12 +170,38 @@ impl Adapter for Deepgram {
         let listen = &spec["paths"]["/v1/listen"]["post"];
         let speak = &spec["paths"]["/v1/speak"]["post"];
         let models = &spec["paths"]["/v1/models"]["get"];
-        let (Some(model), Some(_language)) = (
+        let (Some(model), Some(_language), Some(hint)) = (
             parameter(spec, listen, "model"),
             parameter(spec, listen, "language"),
+            parameter(spec, listen, "language_hint"),
         ) else {
             return Err(facts::unreadable());
         };
+        // The value a multilingual model is asked with, as the spec names it.
+        let marker = format!("language={MULTILINGUAL}");
+        let multilingual = facts::descriptions(spec, hint)
+            .iter()
+            .any(|said| said.contains(&marker));
+        // The call takes a body. That it may be the audio itself is Deepgram's docs, not the spec.
+        let body = listen["requestBody"]["content"]
+            .as_object()
+            .is_some_and(|content| !content.is_empty());
+        // The key, sent as `Authorization: Token <key>` on each call the adapter makes.
+        let scheme = &spec["components"]["securitySchemes"]["ApiKeyAuth"];
+        let token = scheme["type"] == "apiKey"
+            && scheme["in"] == "header"
+            && scheme["name"] == "Authorization"
+            && scheme["description"]
+                .as_str()
+                .is_some_and(|said| said.contains("Token"));
+        let keyed = [listen, speak, models].iter().all(|operation| {
+            operation["security"]
+                .as_array()
+                .is_some_and(|ways| ways.iter().any(|way| way.get("ApiKeyAuth").is_some()))
+        });
+        if !multilingual || !body || !token || !keyed {
+            return Err(facts::unreadable());
+        }
         // The public models, which are all it may offer: an enumeration given empty offers none.
         let public = enumerated(spec, &model["schema"]).ok_or_else(facts::unreadable)?;
         let transcript = walk(
@@ -197,7 +235,11 @@ impl Adapter for Deepgram {
             && offers("container", SPEECH_CONTAINER)
             && offers("sample_rate", &rate);
         let body = &speak["requestBody"]["content"]["application/json"]["schema"];
-        let speech = parameter(spec, speak, "model").is_some() && has(spec, body, &[], &["text"]);
+        let speech = has(spec, body, &[], &["text"]);
+        // The voices it takes: an enumeration given empty takes none.
+        let voices = parameter(spec, speak, "model")
+            .and_then(|model| enumerated(spec, &model["schema"]))
+            .ok_or_else(facts::unreadable)?;
         // What the listing is read by.
         let listing = &models["responses"]["200"]["content"]["application/json"]["schema"];
         let listed = has(spec, listing, &[], &["stt", "tts"])
@@ -233,7 +275,7 @@ impl Adapter for Deepgram {
             text_to_speech: Vec::new(),
             transcription: ModelFacts::new("", Some("language"), None),
             speech: ModelFacts::new("", None, speed),
-            voices: Vec::new(),
+            voices,
         })
     }
 
@@ -248,8 +290,9 @@ impl Adapter for Deepgram {
         let (Some(stt), Some(tts)) = (listed["stt"].as_array(), listed["tts"].as_array()) else {
             return Err(Error::new("listing-failed"));
         };
-        let mut models: Vec<RemoteModelInfo> = Vec::new();
-        // One entry per model and language group: a model once, with every language of its batch entries.
+        // One entry per model and language group: a model once, with every language of its batch entries, and those its
+        // multilingual entries name apart.
+        let mut heard: Vec<(RemoteModelInfo, Vec<String>, Vec<String>)> = Vec::new();
         for entry in stt {
             let Some(id) = entry["canonical_name"].as_str() else {
                 continue;
@@ -259,28 +302,48 @@ impl Adapter for Deepgram {
                 continue;
             }
             let languages = strings(&entry["languages"]);
-            let found = models.iter().position(|model| model.id == id);
-            let model = match found {
-                Some(found) => &mut models[found],
+            let found = heard.iter().position(|(model, ..)| model.id == id);
+            let (model, single, multiple) = match found {
+                Some(found) => &mut heard[found],
                 None => {
-                    models.push(RemoteModelInfo {
+                    let model = RemoteModelInfo {
                         id: id.to_owned(),
                         capabilities: vec![Capability::Stt],
                         languages: Vec::new(),
                         voices: Vec::new(),
                         speed: None,
-                    });
-                    models.last_mut().expect("just pushed")
+                        multilingual: Vec::new(),
+                    };
+                    heard.push((model, Vec::new(), Vec::new()));
+                    heard.last_mut().expect("just pushed")
                 }
             };
-            add(&mut model.languages, languages);
+            add(&mut model.languages, languages.clone());
+            if entry["multilingual"] == true {
+                add(multiple, languages);
+            } else {
+                add(single, languages);
+            }
         }
+        let mut models: Vec<RemoteModelInfo> = heard
+            .into_iter()
+            .map(|(mut model, single, multiple)| {
+                model.multilingual = multiple
+                    .into_iter()
+                    .filter(|tag| !single.contains(tag))
+                    .collect();
+                model
+            })
+            .collect();
         let speakers = models.len();
         for entry in tts {
             let (Some(architecture), Some(voice)) = (entry["architecture"].as_str(), voice(entry))
             else {
                 continue;
             };
+            if !facts.voices.contains(&voice.id) {
+                continue;
+            }
             let found = models[speakers..]
                 .iter()
                 .position(|model| model.id == architecture);
@@ -293,6 +356,7 @@ impl Adapter for Deepgram {
                         languages: Vec::new(),
                         voices: Vec::new(),
                         speed: facts.of(Capability::Tts, architecture).range(),
+                        multilingual: Vec::new(),
                     });
                     models.last_mut().expect("just pushed")
                 }
@@ -330,6 +394,7 @@ impl Adapter for Deepgram {
                     api,
                     facts: own,
                     languages: model.languages.clone(),
+                    multilingual: model.multilingual.clone(),
                 })
             }
             Capability::Tts => Box::new(Speaker {
@@ -369,25 +434,39 @@ fn voice(listed: &Value) -> Option<Voice> {
     })
 }
 
-/// A speech-to-text model of Deepgram's, what the spec says of it, and the languages its listing names.
+/// A speech-to-text model of Deepgram's, what the spec says of it, the languages its listing names, and those of them
+/// only its multilingual entries name.
 struct Listener {
     api: Api,
     facts: ModelFacts,
     languages: Vec<String>,
+    multilingual: Vec<String>,
 }
 
 impl Listener {
-    /// What `language` is sent as: the tag itself where the listing names it, else its primary subtag where that is
-    /// named; `None` for a language the model's listing does not name.
+    /// What `language` is sent as: the tag itself where a single-language entry names it, else its primary subtag
+    /// where one names that; else `multi` where only a multilingual entry names either; `None` for a language the
+    /// model's listing does not name.
     fn language(&self, language: &str) -> Option<String> {
-        let named = |tag: &str| {
-            self.languages
-                .iter()
-                .find(|known| known.eq_ignore_ascii_case(tag))
-                .cloned()
-        };
-        named(language).or_else(|| named(&api::primary_subtag(language)))
+        let tags = [language.to_owned(), api::primary_subtag(language)];
+        let single: Vec<&String> = self
+            .languages
+            .iter()
+            .filter(|tag| !self.multilingual.contains(tag))
+            .collect();
+        let multiple: Vec<&String> = self.multilingual.iter().collect();
+        tags.iter().find_map(|tag| named(&single, tag)).or_else(|| {
+            let any = tags.iter().any(|tag| named(&multiple, tag).is_some());
+            any.then(|| MULTILINGUAL.to_owned())
+        })
     }
+}
+
+/// The tag of `tags` that is `tag`, whatever its case.
+fn named(tags: &[&String], tag: &str) -> Option<String> {
+    tags.iter()
+        .find(|known| known.eq_ignore_ascii_case(tag))
+        .map(|known| (*known).clone())
 }
 
 impl BackendModel for Listener {
