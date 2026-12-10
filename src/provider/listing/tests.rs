@@ -18,10 +18,12 @@ use crate::test_support::ready;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
 /// A provider that lists one model of each kind and one voice, or fails with `failure`; it counts its listings, and its
-/// models wait for as long as a test holds `gate`.
+/// models wait for as long as a test holds `gate`. With `own`, its text-to-speech model is listed with a voice of its
+/// own, as a provider whose voices are models (Deepgram) lists it.
 struct Fake {
     spec: ProviderSpec,
     failure: Mutex<Option<&'static str>>,
+    own: Mutex<bool>,
     listings: Mutex<Vec<&'static str>>,
     gate: Arc<async_lock::Mutex<()>>,
 }
@@ -48,6 +50,7 @@ impl Fake {
                 spec: SPEC_URL,
             },
             failure: Mutex::default(),
+            own: Mutex::default(),
             listings: Mutex::default(),
             gate: Arc::default(),
         })
@@ -92,10 +95,16 @@ impl Adapter for Fake {
     async fn models(&self, _api: &Api, _facts: &Facts) -> Result<Vec<RemoteModelInfo>> {
         self.answer("models")?;
         drop(self.gate.lock().await);
-        Ok(vec![
-            listed("ear", Capability::Stt),
-            listed("mouth", Capability::Tts),
-        ])
+        let mut mouth = listed("mouth", Capability::Tts);
+        if *self.own.lock().unwrap() {
+            mouth.voices.push(Voice {
+                id: "own".into(),
+                name: None,
+                languages: Vec::new(),
+                gender: None,
+            });
+        }
+        Ok(vec![listed("ear", Capability::Stt), mouth])
     }
 
     async fn voices(&self, _api: &Api, _facts: &Facts) -> Result<Vec<Voice>> {
@@ -268,6 +277,24 @@ fn a_listing_is_asked_once_until_forced_and_its_voices_go_on_each_speaker() {
     );
     block_on(listings.settled(&fake.adapter(), &api, true));
     assert_eq!(fake.listings().len(), 4, "forced: both again");
+}
+
+#[test]
+fn a_speaker_listed_with_voices_of_its_own_keeps_them() {
+    let (api, _keys) = keyed();
+    let fake = Fake::named("fake");
+    *fake.own.lock().unwrap() = true;
+    let provider = block_on(Listings::default().settled(&fake.adapter(), &api, false));
+    let voices: Vec<Vec<&str>> = provider
+        .models
+        .iter()
+        .map(|model| model.voices.iter().map(|voice| voice.id.as_str()).collect())
+        .collect();
+    assert_eq!(
+        voices,
+        [Vec::<&str>::new(), vec!["own"]],
+        "its own, not the provider's"
+    );
 }
 
 #[test]

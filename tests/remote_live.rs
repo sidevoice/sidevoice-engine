@@ -1,7 +1,7 @@
 //! The remote providers for real, through the engine's public API only, as an app uses them: a host with the keys,
 //! each provider's catalogue (`Engine::catalog`, `refresh`, `models`, `load`), then the remote model's `as_tts` and
 //! `as_stt`. Few calls, and cheap ones, per provider whose key is in the environment (`OPENAI_API_KEY_CI`,
-//! `ELEVENLABS_API_KEY_CI`); a provider without one is skipped, and says so:
+//! `ELEVENLABS_API_KEY_CI`, `DEEPGRAM_API_KEY_CI`); a provider without one is skipped, and says so:
 //!
 //! 1. the provider's OpenAPI spec, which the engine reads at run time for what the API does not say: it must still give
 //!    the facts the provider is listed by (no `provider-spec-unreadable`);
@@ -13,7 +13,7 @@
 //!    model's rate and not be silent;
 //! 4. one short transcription by one speech-to-text model: the voice loop's English LibriSpeech clip
 //!    (`tests/voice_loop.json`), held to the loop's `max_wer`; the request must carry the language where the model's
-//!    request takes one;
+//!    request takes one (in its body, or in its URL for a provider that takes it in the query: Deepgram);
 //! 5. a deliberately invalid key, whose listing must read `credential-rejected`: that call costs nothing.
 //!
 //! It spends money, so it is ignored unless asked for; the `remote-live` workflow asks, by hand and before each
@@ -50,7 +50,7 @@ mod wer;
 type Result<T> = std::result::Result<T, String>;
 
 /// What it asks of each provider: the environment variable its key is in, the models it tries first (any other of
-/// the listing's will do), and what its speech-to-text request calls the language.
+/// the listing's will do), and what its speech-to-text request calls the language (in the body, or the query).
 const PROVIDERS: &[(&str, &str, &str, &str, &str)] = &[
     (
         "openai",
@@ -65,6 +65,13 @@ const PROVIDERS: &[(&str, &str, &str, &str, &str)] = &[
         "eleven_flash_v2_5",
         "scribe_v2",
         "name=\"language_code\"\r\n\r\nen\r\n",
+    ),
+    (
+        "deepgram",
+        "DEEPGRAM_API_KEY_CI",
+        "aura-2",
+        "nova-3-general",
+        "language=en",
     ),
 ];
 
@@ -312,10 +319,11 @@ fn transcribe(
         .rev()
         .find(|request| request.method == "POST")
         .is_some_and(|request| {
-            request
-                .body
-                .windows(language.len())
-                .any(|part| part == language.as_bytes())
+            request.url.contains(language)
+                || request
+                    .body
+                    .windows(language.len())
+                    .any(|part| part == language.as_bytes())
         });
     let found = format!("{id}: \"{heard}\", WER {:.0}%", wer * 100.0);
     if wer > plan.max_wer || !sent {

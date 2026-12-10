@@ -22,8 +22,9 @@ pub(crate) struct Facts {
     pub(crate) transcription: ModelFacts,
     /// What the general text-to-speech request takes, for a model with no facts of its own (its `model` is empty).
     pub(crate) speech: ModelFacts,
-    /// The voices every text-to-speech model of the provider takes, when the spec fixes them (OpenAI's); empty for a
-    /// provider whose voices are the account's, listed live (ElevenLabs').
+    /// The voices every text-to-speech model of the provider takes, when the spec fixes them (OpenAI's), or those it
+    /// allows of the voices listed live (Deepgram's); empty for a provider whose voices are the account's, listed live
+    /// (ElevenLabs').
     pub(crate) voices: Vec<String>,
 }
 

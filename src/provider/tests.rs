@@ -1,4 +1,5 @@
-//! The providers of every build, and where their specs are.
+//! The providers of each build, and where their specs are: Deepgram in native builds only, as a page cannot list its
+//! models.
 
 use super::built_in;
 
@@ -6,21 +7,24 @@ use super::built_in;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
 #[test]
-fn every_build_has_the_providers_each_with_its_official_spec() {
+fn each_build_has_its_providers_each_with_its_official_spec() {
     let providers = built_in();
     let ids: Vec<_> = providers
         .iter()
         .map(|provider| (provider.spec().id, provider.spec().spec))
         .collect();
-    assert_eq!(
-        ids,
-        [
-            ("elevenlabs", "https://api.elevenlabs.io/openapi.json"),
-            (
-                "openai",
-                "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json"
-            )
-        ],
-        "by id, in every build"
-    );
+    let mut expected = vec![
+        ("elevenlabs", "https://api.elevenlabs.io/openapi.json"),
+        (
+            "openai",
+            "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
+        ),
+    ];
+    if cfg!(native) {
+        expected.insert(
+            0,
+            ("deepgram", "https://developers.deepgram.com/openapi.json"),
+        );
+    }
+    assert_eq!(ids, expected, "by id; Deepgram natively alone");
 }

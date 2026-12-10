@@ -1,14 +1,14 @@
 //! Remote providers, the catalogue's sibling: where models that run on someone else's servers come from (OpenAI,
-//! ElevenLabs). The catalogue says which local models exist and how to install them; a provider says, live, which of
-//! its models the app's key may use. A remote model has no builds, no install and no accelerator, and is used through
-//! the same capability interfaces as a local one ([`Stt`](crate::Stt), [`Tts`](crate::Tts), ...).
+//! ElevenLabs, Deepgram). The catalogue says which local models exist and how to install them; a provider says, live,
+//! which of its models the app's key may use. A remote model has no builds, no install and no accelerator, and is used
+//! through the same capability interfaces as a local one ([`Stt`](crate::Stt), [`Tts`](crate::Tts), ...).
 //!
-//! Each provider is one file (`openai.rs`, `elevenlabs.rs`) with its [`Adapter`], which registers itself as backends
-//! do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec and derives from it
-//! what the API does not say (`facts`), lists its provider's models and voices through the host ([`Api`]: the host's
-//! HTTP, with the key the host hands over for each call), keeps to what the spec describes, and makes the model that
-//! calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`); each provider is one
-//! of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
+//! Each provider is one file (`openai.rs`, `elevenlabs.rs`, `deepgram.rs`) with its [`Adapter`], which registers
+//! itself as backends do (`registry`), with no central list. An adapter reads its provider's official OpenAPI spec
+//! and derives from it what the API does not say (`facts`), lists its provider's models and voices through the host
+//! ([`Api`]: the host's HTTP, with the key the host hands over for each call), keeps to what the spec describes, and
+//! makes the model that calls it. The engine keeps each provider's spec facts and listing in memory only (`listing`);
+//! each provider is one of the engine's catalogues ([`Engine::catalogs`](crate::Engine::catalogs)).
 //!
 //! Inside: `api` (the provider's API through the host, and the bodies it takes), `facts`, `listing` (the cache and its
 //! ages), `registry`, `remote_model` ([`RemoteModel`]) and one file per provider.
@@ -22,6 +22,10 @@ use crate::maybe_send::{MaybeSend, MaybeSync};
 use crate::Result;
 
 mod api;
+// Native builds only: a page cannot list Deepgram's models (`api.deepgram.com/v1/models` refuses a page's preflight
+// and answers without CORS headers), so in the web build the provider could list nothing and is not registered at all.
+#[cfg(native)]
+mod deepgram;
 mod elevenlabs;
 mod facts;
 pub(crate) mod listing;
@@ -46,8 +50,8 @@ pub struct RemoteModelInfo {
     pub capabilities: Vec<Capability>,
     /// The languages it handles, BCP 47 tags, as the provider lists them; empty when the provider lists none (OpenAI).
     pub languages: Vec<String>,
-    /// Its voices, for a text-to-speech model: the account's, as listed (ElevenLabs), or those the provider's spec
-    /// fixes (OpenAI).
+    /// Its voices, for a text-to-speech model: the account's, as listed (ElevenLabs), those the provider's spec
+    /// fixes (OpenAI), or the model's own, where voices are models (Deepgram).
     pub voices: Vec<Voice>,
     /// The lowest and the highest speed it speaks at, from the provider's spec; `None` when it takes no speed (a model
     /// that is not text to speech, or Eleven v3). [`Tts::speak`](crate::Tts::speak) keeps a speed within it.
@@ -79,7 +83,8 @@ pub(crate) trait Adapter: MaybeSend + MaybeSync {
     fn facts(&self, spec: &Value) -> Result<Facts>;
 
     /// Its models the key may use, listed now: those the provider lists and `facts` describe, and nothing else, with
-    /// no voices (the engine adds them, [`Adapter::voices`]).
+    /// no voices (the engine adds them, [`Adapter::voices`]), unless a model's voices are its own (Deepgram's, whose
+    /// voices are models): a text-to-speech model listed with voices keeps them.
     async fn models(&self, api: &Api, facts: &Facts) -> Result<Vec<RemoteModelInfo>>;
 
     /// The voices of its text-to-speech models: the account's, listed now, or those `facts` fix.
