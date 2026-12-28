@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/sidevoice/sidevoice-engine/compare/v0.15.0...v0.15.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **catalog:** re-pin the Kokoro v1.0 int8 archive replaced upstream ([#197](https://github.com/sidevoice/sidevoice-engine/issues/197)), closes [#194](https://github.com/sidevoice/sidevoice-engine/issues/194)
+
 ## [0.15.0](https://github.com/sidevoice/sidevoice-engine/compare/v0.14.1...v0.15.0) (2026-11-26)
 
 
