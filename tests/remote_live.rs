@@ -9,8 +9,8 @@
 //!    where the provider's own answer says which models speak (ElevenLabs'), every one of them must be offered. A
 //!    failure shows the status and what the provider said (its own status and message: a scoped key's missing
 //!    permission, say);
-//! 3. one short speech (about 20 characters) from one text-to-speech model, which must last a plausible time at the
-//!    model's rate and not be silent;
+//! 3. one short speech (about 20 characters) from one text-to-speech model, where the provider has any (OpenAI's are not
+//!    offered), which must last a plausible time at the model's rate and not be silent;
 //! 4. one short transcription by one speech-to-text model: the voice loop's English LibriSpeech clip
 //!    (`tests/voice_loop.json`), held to the loop's `max_wer`; the request must carry the language where the model's
 //!    request takes one;
@@ -50,19 +50,19 @@ mod wer;
 type Result<T> = std::result::Result<T, String>;
 
 /// What it asks of each provider: the environment variable its key is in, the models it tries first (any other of
-/// the listing's will do), and what its speech-to-text request calls the language.
-const PROVIDERS: &[(&str, &str, &str, &str, &str)] = &[
+/// the listing's will do; no speaker for a provider that offers none), and what its speech-to-text request calls the language.
+const PROVIDERS: &[(&str, &str, Option<&str>, &str, &str)] = &[
     (
         "openai",
         "OPENAI_API_KEY_CI",
-        "gpt-4o-mini-tts",
+        None,
         "gpt-4o-mini-transcribe",
         "name=\"language\"\r\n\r\nen\r\n",
     ),
     (
         "elevenlabs",
         "ELEVENLABS_API_KEY_CI",
-        "eleven_flash_v2_5",
+        Some("eleven_flash_v2_5"),
         "scribe_v2",
         "name=\"language_code\"\r\n\r\nen\r\n",
     ),
@@ -142,7 +142,7 @@ fn reads(status: &CatalogStatus) -> String {
 fn check(
     provider: &str,
     key: &str,
-    speaker: &str,
+    speaker: Option<&str>,
     listener: &str,
     language: &str,
 ) -> Vec<(&'static str, Result<String>)> {
@@ -165,11 +165,14 @@ fn check(
     let listing = listed
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|listed| listing(listed, lock(&answered).as_ref()));
+        .and_then(|listed| listing(listed, speaker.is_some(), lock(&answered).as_ref()));
     let speech = listed
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|listed| speak(&engine, provider, listed, speaker));
+        .and_then(|listed| match speaker {
+            Some(speaker) => speak(&engine, provider, listed, speaker),
+            None => Ok("none offered".to_owned()),
+        });
     let transcription = listed
         .as_ref()
         .map_err(Clone::clone)
@@ -206,9 +209,10 @@ fn speakers_answered(answer: &serde_json::Value) -> Option<usize> {
     })
 }
 
-/// That the listing is current and has models, and voices on its speakers; and, where the provider's answer says which
+/// That the listing is current and has models, and, when the provider `speaks`, voices on its speakers (no speaker when
+/// it does not); and, where the provider's answer says which
 /// models speak, that every one of them is offered.
-fn listing(listed: &Listed, answered: Option<&serde_json::Value>) -> Result<String> {
+fn listing(listed: &Listed, speaks: bool, answered: Option<&serde_json::Value>) -> Result<String> {
     if listed.status.reason.is_some() {
         return Err(reads(&listed.status));
     }
@@ -232,7 +236,12 @@ fn listing(listed: &Listed, answered: Option<&serde_json::Value>) -> Result<Stri
         }
         None => format!("{stt} stt, {tts} tts, {voices} voices"),
     };
-    if stt == 0 || tts == 0 || voices == 0 || speakers.is_some_and(|speakers| speakers != tts) {
+    let voiced = if speaks {
+        tts > 0 && voices > 0
+    } else {
+        tts == 0
+    };
+    if stt == 0 || !voiced || speakers.is_some_and(|speakers| speakers != tts) {
         return Err(found);
     }
     Ok(found)

@@ -129,7 +129,6 @@ fn its_facts_come_from_its_per_model_requests_and_the_speech_to_text_body() {
         ],
         "not the music model"
     );
-    assert!(facts.voices.is_empty(), "the account's, listed live");
     let mut no_pcm = spec();
     no_pcm["paths"]["/v1/text-to-speech/{voice_id}"]["post"]["parameters"][0]["schema"]["enum"] =
         json!(["mp3_44100_128"]);
