@@ -8,10 +8,13 @@
 <p>
   <a href="https://github.com/sidevoice/sidevoice-engine/actions/workflows/release.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&workflow=release.yml&branch=main&mode=dark" /><img alt="release status" src="https://shieldcn.dev/github/ci/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&workflow=release.yml&branch=main&mode=light" /></picture></a>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/license/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&mode=dark" /><img alt="licence" src="https://shieldcn.dev/github/license/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&mode=light" /></picture></a>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/status-skeleton.svg?variant=secondary&size=sm&mode=dark" /><img alt="status: skeleton" src="https://shieldcn.dev/badge/status-skeleton.svg?variant=secondary&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=dark" /><img alt="status: beta" src="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=light" /></picture>
 </p>
 
 # sidevoice-engine
+
+Talk to your AI agents instead of reading them. [Sidevoice](https://sidevoice.ai) is open source, local-first voice
+for AI agents. [Download the app](https://sidevoice.ai/#install).
 
 Reading your AI agent's plans, diffs and summaries all day is tiring. **Sidevoice** turns the conversation you
 already have with your agent into a voice call. The agent keeps its context and keeps writing as usual; it also
@@ -28,7 +31,7 @@ capability interfaces; the app supplies the keys, the engine never stores one.
 | Piece | Role |
 |---|---|
 | **sidevoice-engine** (this repository) | Models, local and remote: the catalogue, which build fits here and its lifecycle; the providers' live listings. |
-| [sidevoice-core](https://github.com/sidevoice/sidevoice-core) | The conversations, next to the agents. The voice pipeline is leaving it for sidevoice-voice, built on this engine (sidevoice-core#89). |
+| [sidevoice-core](https://github.com/sidevoice/sidevoice-core) | The conversations, next to the agents. The voice itself runs on the device you call from, in [sidevoice-voice](https://github.com/sidevoice/sidevoice-voice). |
 | [sidevoice-connector](https://github.com/sidevoice/sidevoice-connector) | What you install on the machine where your agents run. It gives them their voice tools and runs the core. |
 | [sidevoice-desktop](https://github.com/sidevoice/sidevoice-desktop) | The app you call from. |
 | [sidevoice-web](https://github.com/sidevoice/sidevoice-web) | The call interface the app bundles; it can also be served as a static site. |
