@@ -8,14 +8,17 @@
 <p>
   <a href="https://github.com/sidevoice/sidevoice-engine/actions/workflows/release.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&workflow=release.yml&branch=main&mode=dark" /><img alt="release status" src="https://shieldcn.dev/github/ci/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&workflow=release.yml&branch=main&mode=light" /></picture></a>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/license/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&mode=dark" /><img alt="licence" src="https://shieldcn.dev/github/license/sidevoice/sidevoice-engine.svg?variant=secondary&size=sm&mode=light" /></picture></a>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/status-skeleton.svg?variant=secondary&size=sm&mode=dark" /><img alt="status: skeleton" src="https://shieldcn.dev/badge/status-skeleton.svg?variant=secondary&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=dark" /><img alt="status: beta" src="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=light" /></picture>
 </p>
 
 # sidevoice-engine
 
+The speech models behind [Sidevoice](https://sidevoice.ai), the open source app for talking with your AI agents: a
+Rust crate and a WebAssembly package. To use Sidevoice, [download the app](https://sidevoice.ai/#install).
+
 Reading your AI agent's plans, diffs and summaries all day is tiring. **Sidevoice** turns the conversation you
 already have with your agent into a voice call. The agent keeps its context and keeps writing as usual; it also
-speaks its replies, and you answer by voice and can interrupt it — from the sofa or on a walk, not only at your desk.
+speaks its replies, and you answer by voice and can interrupt it — from the sofa, not only at your desk.
 
 **sidevoice-engine** is what runs voice models for Sidevoice: on the device itself, or on a provider's servers. Two
 siblings give it models: a catalogue of local ones, of which it works out which build fits on this machine and takes
@@ -28,7 +31,7 @@ capability interfaces; the app supplies the keys, the engine never stores one.
 | Piece | Role |
 |---|---|
 | **sidevoice-engine** (this repository) | Models, local and remote: the catalogue, which build fits here and its lifecycle; the providers' live listings. |
-| [sidevoice-core](https://github.com/sidevoice/sidevoice-core) | The conversations, next to the agents. The voice pipeline is leaving it for sidevoice-voice, built on this engine (sidevoice-core#89). |
+| [sidevoice-core](https://github.com/sidevoice/sidevoice-core) | The conversations, next to the agents. The voice itself runs on the device you call from, in [sidevoice-voice](https://github.com/sidevoice/sidevoice-voice). |
 | [sidevoice-connector](https://github.com/sidevoice/sidevoice-connector) | What you install on the machine where your agents run. It gives them their voice tools and runs the core. |
 | [sidevoice-desktop](https://github.com/sidevoice/sidevoice-desktop) | The app you call from. |
 | [sidevoice-web](https://github.com/sidevoice/sidevoice-web) | The call interface the app bundles; it can also be served as a static site. |
