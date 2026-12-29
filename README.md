@@ -13,12 +13,12 @@
 
 # sidevoice-engine
 
-Talk to your AI agents instead of reading them. [Sidevoice](https://sidevoice.ai) is open source, local-first voice
-for AI agents. [Download the app](https://sidevoice.ai/#install).
+The speech models behind [Sidevoice](https://sidevoice.ai), the open source app for talking with your AI agents: a
+Rust crate and a WebAssembly package. To use Sidevoice, [download the app](https://sidevoice.ai/#install).
 
 Reading your AI agent's plans, diffs and summaries all day is tiring. **Sidevoice** turns the conversation you
 already have with your agent into a voice call. The agent keeps its context and keeps writing as usual; it also
-speaks its replies, and you answer by voice and can interrupt it — from the sofa or on a walk, not only at your desk.
+speaks its replies, and you answer by voice and can interrupt it — from the sofa, not only at your desk.
 
 **sidevoice-engine** is what runs voice models for Sidevoice: on the device itself, or on a provider's servers. Two
 siblings give it models: a catalogue of local ones, of which it works out which build fits on this machine and takes
