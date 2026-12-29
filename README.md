@@ -281,8 +281,8 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
 - **The listing decides for what it reports; the spec, read at run time, for what it never does, and enriches the
   rest.** Every model ElevenLabs' `/v1/models` says speaks is offered, with its languages; that listing never reports
   speech to text (it lists no Scribe), so ElevenLabs' speech-to-text models are its spec's. OpenAI's lists ids alone,
-  so of those the ones its spec names as speech to text or text to speech are. What the APIs do not say (which models transcribe, where the language goes in a
-  request, the speed range, OpenAI's voices) is read from each provider's official OpenAPI spec (OpenAI's
+  so of those the ones its spec names as speech to text are. What the APIs do not say (which models transcribe, where the language goes in a
+  request, the speed range) is read from each provider's official OpenAPI spec (OpenAI's
   `openai-openapi` repository at `main`, about 4.8 MB; ElevenLabs' `api.elevenlabs.io/openapi.json`, about 2.3 MB;
   both readable from a page), through the host, and kept with the listing. A model the spec has no request of its own
   for follows its kind's general request: a parameter is offered only where that request takes it. A spec that cannot
@@ -309,8 +309,8 @@ let text = scribe.as_stt().expect("speech to text").transcribe(&pcm, 48_000, Som
   quota, a missing permission and a blocked free tier with a 401, which is not a key it rejects. An error the provider
   caused also carries what it said, its own code and message (`Error::detail`; `detail` on the npm package's errors),
   for the app to show as it is (a toast).
-- **The provider decides what it takes.** Every voice OpenAI's spec lists is offered on each of its text-to-speech
-  models; a voice the provider refuses for a model fails with `speech-failed` and the provider's own words.
+- **OpenAI is speech to text only.** OpenAI shuts its text-to-speech models down on 2027-01-06
+  ([deprecations](https://developers.openai.com/api/docs/deprecations)), so none is offered.
 - **Real calls in CI** are `remote-live.yml`, by hand and before each release, never on a pull request: per provider,
   that its spec is still read, the listing, one short speech, one short transcription (the voice loop's LibriSpeech
   clip, within its word error rate, with the language sent) and an invalid key. A provider whose key secret is absent
@@ -328,7 +328,7 @@ The catalogue, the installer, the lifecycle and the native host work, and so do 
 | `transformers-js` | speech to text with Whisper; text to speech with Kokoro (Spanish included, through eSpeak NG) and Supertonic 2; voice activity with Silero (its ONNX Runtime Web, run window by window); end of turn with smart-turn | WebGPU or WebAssembly, in the browser | the npm package's `@huggingface/transformers`, imported when a model loads |
 
 And two remote providers, natively and in the browser, through the host's HTTP with the app's key: OpenAI (speech to
-text and text to speech, `/v1/audio/transcriptions` and `/v1/audio/speech`) and ElevenLabs (Scribe, and text to
+text, `/v1/audio/transcriptions`) and ElevenLabs (Scribe, and text to
 speech with the account's voices, `/v1/speech-to-text` and `/v1/text-to-speech`).
 
 In the browser the page's host stores files in OPFS and downloads them with `fetch`. MLX is a stub: its builds are listed

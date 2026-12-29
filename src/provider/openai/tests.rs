@@ -7,7 +7,7 @@ use super::OpenAi;
 use crate::backend::BackendModel;
 use crate::provider::{Adapter, Facts, RemoteModelInfo};
 use crate::test_support::{block_on, contains, header, openai_spec, remote_api};
-use crate::{Capability, SpeedRange, Voice};
+use crate::Capability;
 
 #[cfg(web)]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -19,28 +19,6 @@ fn transcriber() -> RemoteModelInfo {
         languages: Vec::new(),
         voices: Vec::new(),
         speed: None,
-    }
-}
-
-fn voice(id: &str) -> Voice {
-    Voice {
-        id: id.into(),
-        name: None,
-        languages: Vec::new(),
-        gender: None,
-    }
-}
-
-fn speaker() -> RemoteModelInfo {
-    RemoteModelInfo {
-        id: "gpt-4o-mini-tts".into(),
-        capabilities: vec![Capability::Tts],
-        languages: Vec::new(),
-        voices: vec![voice("alloy"), voice("nova")],
-        speed: Some(SpeedRange {
-            min: 0.25,
-            max: 4.0,
-        }),
     }
 }
 
@@ -77,14 +55,6 @@ fn its_facts_come_from_its_requests_and_a_spec_without_them_is_unreadable() {
         facts.transcription.chunking, None,
         "nor does a model it does not name"
     );
-    assert_eq!(facts.speech.chunking, None);
-    assert_eq!(ids(&facts.text_to_speech), ["tts-1", "gpt-4o-mini-tts"]);
-    assert_eq!(facts.voices, ["alloy", "ash", "fable", "nova"]);
-    let mut no_pcm = openai_spec();
-    no_pcm["components"]["schemas"]["CreateSpeechRequest"]["properties"]["response_format"]
-        ["enum"] = json!(["mp3"]);
-    let unreadable = OpenAi.facts(&no_pcm).map_err(|e| e.code);
-    assert_eq!(unreadable, Err("provider-spec-unreadable"));
     assert_eq!(
         OpenAi.facts(&json!({})).map_err(|e| e.code),
         Err("provider-spec-unreadable")
@@ -92,29 +62,17 @@ fn its_facts_come_from_its_requests_and_a_spec_without_them_is_unreadable() {
 }
 
 #[test]
-fn what_each_kind_of_model_takes_comes_from_its_request() {
+fn what_a_model_takes_comes_from_its_request() {
     let facts = facts();
     let stt = facts.of(Capability::Stt, "gpt-4o-transcribe");
     assert_eq!(
         (stt.language.as_deref(), stt.speed),
         (Some("language"), None)
     );
-    let tts = facts.of(Capability::Tts, "gpt-4o-mini-tts");
-    assert_eq!(
-        (tts.language.as_deref(), tts.speed),
-        (None, Some([0.25, 4.0]))
-    );
-    let newer = facts.of(Capability::Tts, "gpt-5-tts");
-    assert_eq!(
-        (newer.model.as_str(), newer.speed),
-        ("gpt-5-tts", Some([0.25, 4.0])),
-        "a model the spec does not name follows the general speech request"
-    );
-    assert!(facts.voices.iter().any(|voice| voice == "alloy"));
 }
 
 #[test]
-fn the_listing_keeps_the_audio_models_the_spec_describes() {
+fn the_listing_keeps_the_speech_to_text_models_the_spec_describes() {
     let (api, provider) = remote_api("openai");
     assert_eq!(
         block_on(OpenAi.models(&api, &facts())).map_err(|e| e.code),
@@ -131,28 +89,18 @@ fn the_listing_keeps_the_audio_models_the_spec_describes() {
     let models = block_on(OpenAi.models(&api, &facts())).expect("listed");
     let listed: Vec<_> = models
         .iter()
-        .map(|model| {
-            let speed = model.speed.map(|speed| (speed.min, speed.max));
-            (model.id.as_str(), model.capabilities.clone(), speed)
-        })
+        .map(|model| (model.id.as_str(), model.capabilities.clone()))
         .collect();
     assert_eq!(
         listed,
-        [
-            ("gpt-4o-transcribe", vec![Capability::Stt], None),
-            ("gpt-4o-mini-tts", vec![Capability::Tts], Some((0.25, 4.0))),
-        ],
-        "in the spec's order, without the models that are not audio"
+        [("gpt-4o-transcribe", vec![Capability::Stt])],
+        "without the models that speak or chat"
     );
     let request = &provider.requests()[0];
     assert_eq!(
         (request.method, header(request, "authorization")),
         ("GET", Some("Bearer sk-test"))
     );
-
-    let voices = block_on(OpenAi.voices(&api, &facts())).expect("the spec's");
-    assert_eq!(voices.len(), facts().voices.len());
-    assert_eq!(provider.requests().len(), 1, "voices make no call");
 }
 
 #[test]
@@ -177,8 +125,8 @@ fn a_listing_refused_reads_as_the_providers_status() {
 }
 
 /// What OpenAI answers a refused call with (`{"error": {"message", "type", "code"}}`): a spent quota is a 429 like a
-/// rate limit, and only its `code` (or, with a null code, its `type`) tells them apart. Speech to text, text to speech
-/// and a listing read it alike.
+/// rate limit, and only its `code` (or, with a null code, its `type`) tells them apart. Speech to text and a listing
+/// read it alike.
 #[test]
 fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
     let body = |code: &str, kind: &str| {
@@ -191,13 +139,12 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             r#"{{"error": {{"message": "m", "type": "{kind}", "param": null, "code": {code}}}}}"#
         )
     };
-    // (http, code, type, stt, tts, listing)
-    for (http, code, kind, stt, tts, listing) in [
+    // (http, code, type, stt, listing)
+    for (http, code, kind, stt, listing) in [
         (
             429,
             "insufficient_quota",
             "insufficient_quota",
-            "provider-quota",
             "provider-quota",
             "provider-quota",
         ),
@@ -205,7 +152,6 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             429,
             "",
             "insufficient_quota",
-            "provider-quota",
             "provider-quota",
             "provider-quota",
         ),
@@ -215,13 +161,11 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "",
             "provider-quota",
             "provider-quota",
-            "provider-quota",
         ),
         (
             429,
             "project_spend_limit_exceeded",
             "",
-            "provider-quota",
             "provider-quota",
             "provider-quota",
         ),
@@ -231,13 +175,11 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "",
             "provider-quota",
             "provider-quota",
-            "provider-quota",
         ),
         (
             429,
             "organization_usage_limit_exceeded",
             "",
-            "provider-quota",
             "provider-quota",
             "provider-quota",
         ),
@@ -246,14 +188,12 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "rate_limit_exceeded",
             "requests",
             "rate-limited",
-            "rate-limited",
             "provider-quota",
         ),
         (
             429,
             "slow_down",
             "rate_limit_error",
-            "rate-limited",
             "rate-limited",
             "provider-quota",
         ),
@@ -263,7 +203,6 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "invalid_request_error",
             "credential-rejected",
             "credential-rejected",
-            "credential-rejected",
         ),
         (
             404,
@@ -271,13 +210,11 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "invalid_request_error",
             "plan-not-allowed",
             "plan-not-allowed",
-            "plan-not-allowed",
         ),
         (
             403,
             "model_not_found",
             "invalid_request_error",
-            "plan-not-allowed",
             "plan-not-allowed",
             "plan-not-allowed",
         ),
@@ -287,13 +224,11 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "request_forbidden",
             "plan-not-allowed",
             "plan-not-allowed",
-            "plan-not-allowed",
         ),
         (
             403,
             "insufficient_permissions",
             "invalid_request_error",
-            "permission-missing",
             "permission-missing",
             "listing-not-permitted",
         ),
@@ -302,14 +237,12 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             "invalid_value",
             "invalid_request_error",
             "transcription-failed",
-            "speech-failed",
             "listing-failed",
         ),
         (
             403,
             "something_new",
             "invalid_request_error",
-            "credential-rejected",
             "credential-rejected",
             "listing-not-permitted",
         ),
@@ -322,19 +255,6 @@ fn a_refusal_is_told_by_what_openai_says_and_not_by_its_429() {
             .unwrap_err()
             .code;
         assert_eq!(heard, stt, "stt {http} {code} {kind}");
-
-        let (mut model, provider) = open(&speaker());
-        provider.key("openai", "sk-test");
-        provider.answer("https://api.openai.com/", http, said.as_bytes());
-        let spoken = block_on(model.as_tts().expect("tts").speak(
-            "Hola",
-            &voice("alloy"),
-            None,
-            1.0,
-        ))
-        .unwrap_err()
-        .code;
-        assert_eq!(spoken, tts, "tts {http} {code} {kind}");
 
         let (api, provider) = remote_api("openai");
         provider.key("openai", "sk-test");
@@ -414,42 +334,6 @@ fn without_a_key_nothing_is_sent_and_refusals_have_their_codes() {
 }
 
 #[test]
-fn speech_is_asked_as_pcm_at_24_khz_with_a_listed_voice_and_a_speed_in_range() {
-    let (mut model, provider) = open(&speaker());
-    provider.key("openai", "sk-test");
-    provider.answer(
-        "https://api.openai.com/v1/audio/speech",
-        200,
-        &[0x00, 0x40, 0x00, 0xC0],
-    );
-    let tts = model.as_tts().expect("text to speech");
-    assert_eq!(tts.voices(), ["alloy", "nova"]);
-    assert_eq!(tts.sample_rate(), 24_000);
-    let samples = block_on(tts.speak("Hola", &voice("nova"), Some("es"), 1.25));
-    assert_eq!(samples, Ok(vec![0.5, -0.5]));
-    block_on(tts.speak("Hola", &voice("nova"), None, 9.0)).expect("spoken");
-
-    let requests = provider.requests();
-    let body = |at: usize| -> serde_json::Value {
-        serde_json::from_slice(&requests[at].body).expect("JSON")
-    };
-    assert_eq!(
-        body(0),
-        serde_json::json!({
-            "model": "gpt-4o-mini-tts",
-            "input": "Hola",
-            "voice": "nova",
-            "response_format": "pcm",
-            "speed": 1.25,
-        }),
-        "no language: the spec gives its request none"
-    );
-    assert_eq!(body(1)["speed"], 4.0, "kept within the spec's range");
-    let refused = block_on(tts.speak("Hola", &voice("ash"), None, 1.0));
-    assert_eq!(refused.map_err(|e| e.code), Err("unknown-voice"));
-}
-
-#[test]
 fn a_model_of_no_kind_is_unsupported() {
     let (api, _) = remote_api("openai");
     let unknown = RemoteModelInfo {
@@ -514,37 +398,4 @@ fn whisper_1_is_never_sent_a_chunking_strategy() {
         &provider.requests()[0].body,
         "name=\"chunking_strategy\""
     ));
-}
-
-/// ENG-06: every voice the spec lists is offered on every model, and the provider decides. A voice it refuses for a
-/// model fails with the stable code and carries what the provider said, for the app to show; the engine remembers
-/// nothing of it, so the next call is sent as the first was.
-#[test]
-fn a_voice_the_provider_refuses_fails_with_what_the_provider_said() {
-    let tts_1 = RemoteModelInfo {
-        id: "tts-1".into(),
-        voices: vec![voice("alloy"), voice("marin")],
-        ..speaker()
-    };
-    let (mut model, provider) = open(&tts_1);
-    provider.key("openai", "sk-test");
-    provider.answer(
-        "https://api.openai.com/v1/audio/speech",
-        400,
-        br#"{"error": {"message": "Voice 'marin' is not supported for model 'tts-1'.", "type": "invalid_request_error", "code": "invalid_value"}}"#,
-    );
-    let tts = model.as_tts().expect("text to speech");
-    for _ in 0..2 {
-        let refused = block_on(tts.speak("Hola", &voice("marin"), None, 1.0)).unwrap_err();
-        assert_eq!(refused.code, "speech-failed");
-        assert_eq!(
-            refused.detail.as_deref(),
-            Some("invalid_value: Voice 'marin' is not supported for model 'tts-1'.")
-        );
-    }
-    assert_eq!(
-        provider.requests().len(),
-        2,
-        "nothing remembered: both calls were sent"
-    );
 }

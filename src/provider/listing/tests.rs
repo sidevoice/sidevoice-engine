@@ -124,7 +124,6 @@ fn facts() -> Facts {
         text_to_speech: Vec::new(),
         transcription: crate::provider::facts::ModelFacts::new("", None, None),
         speech: crate::provider::facts::ModelFacts::new("", None, None),
-        voices: Vec::new(),
     }
 }
 

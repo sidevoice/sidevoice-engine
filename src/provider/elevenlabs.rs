@@ -158,7 +158,6 @@ impl Adapter for ElevenLabs {
             text_to_speech: speakers,
             transcription: ModelFacts::new("", language, None),
             speech: ModelFacts::new("", general_language, general_speed),
-            voices: Vec::new(),
         })
     }
 
