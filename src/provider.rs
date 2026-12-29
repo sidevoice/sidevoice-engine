@@ -46,8 +46,7 @@ pub struct RemoteModelInfo {
     pub capabilities: Vec<Capability>,
     /// The languages it handles, BCP 47 tags, as the provider lists them; empty when the provider lists none (OpenAI).
     pub languages: Vec<String>,
-    /// Its voices, for a text-to-speech model: the account's, as listed (ElevenLabs), or those the provider's spec
-    /// fixes (OpenAI).
+    /// Its voices, for a text-to-speech model: the account's, as listed (ElevenLabs).
     pub voices: Vec<Voice>,
     /// The lowest and the highest speed it speaks at, from the provider's spec; `None` when it takes no speed (a model
     /// that is not text to speech, or Eleven v3). [`Tts::speak`](crate::Tts::speak) keeps a speed within it.
@@ -82,7 +81,7 @@ pub(crate) trait Adapter: MaybeSend + MaybeSync {
     /// no voices (the engine adds them, [`Adapter::voices`]).
     async fn models(&self, api: &Api, facts: &Facts) -> Result<Vec<RemoteModelInfo>>;
 
-    /// The voices of its text-to-speech models: the account's, listed now, or those `facts` fix.
+    /// The voices of its text-to-speech models: the account's, listed now.
     async fn voices(&self, api: &Api, facts: &Facts) -> Result<Vec<Voice>>;
 
     /// The model `model` (one it listed) calling the provider through `api`: makes no call. `unsupported-model` for a

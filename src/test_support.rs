@@ -1023,16 +1023,6 @@ pub(crate) fn openai_spec() -> serde_json::Value {
                 { "type": "null" },
             ]},
         }},
-        "CreateSpeechRequest": { "properties": {
-            "model": { "anyOf": [{ "type": "string" }, { "type": "string", "enum": ["tts-1", "gpt-4o-mini-tts"] }] },
-            "voice": { "anyOf": [
-                { "anyOf": [{ "$ref": "#/components/schemas/VoiceIdsShared" }, { "type": "string", "enum": ["fable", "nova"] }] },
-                { "type": "object", "properties": { "id": { "type": "string" } } },
-            ]},
-            "speed": { "type": "number", "minimum": 0.25, "maximum": 4 },
-            "response_format": { "type": "string", "enum": ["mp3", "pcm"] },
-        }},
-        "VoiceIdsShared": { "anyOf": [{ "type": "string" }, { "type": "string", "enum": ["alloy", "ash"] }] },
     }}})
 }
 

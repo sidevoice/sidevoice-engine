@@ -1,35 +1,30 @@
-//! OpenAI: speech to text and text to speech on OpenAI's API, a remote provider. Nothing runs here: a model is the
-//! provider's, called through the host's HTTP with the key the host hands over for each call.
+//! OpenAI: speech to text on OpenAI's API, a remote provider. Nothing runs here: a model is the provider's, called
+//! through the host's HTTP with the key the host hands over for each call. Its text-to-speech models are not offered:
+//! OpenAI shuts them down on 2027-01-06 (developers.openai.com/api/docs/deprecations).
 //!
 //! - Its facts, from OpenAI's OpenAPI spec (github.com/openai/openai-openapi, `openapi.json` at `main`), read at run
-//!   time: the speech-to-text models are the ids `CreateTranscriptionRequest.model` enumerates, the text-to-speech ones
-//!   those of `CreateSpeechRequest.model`; the voices, every id `CreateSpeechRequest.voice` enumerates; a model's
-//!   language field is its request's `language`, when the request has one; the speed range is
-//!   `CreateSpeechRequest.speed`'s; and the spec must still list `pcm` among the speech formats.
+//!   time: the speech-to-text models are the ids `CreateTranscriptionRequest.model` enumerates; a model's language field
+//!   is that request's `language`, when it has one.
 //! - Its models: what `GET /v1/models` lists for the key decides which exist. It lists ids alone, with no kind, so of
-//!   those the ones offered are the ids the spec names as speech to text or as text to speech (a listed id it names as
-//!   neither cannot be told apart from a chat model). OpenAI publishes no languages for them: they have none here. Its
-//!   voices are the spec's (OpenAI has no endpoint that lists them), each with no languages and no gender.
+//!   those the ones offered are the ids the spec names as speech to text (any other cannot be told apart from a chat
+//!   model). OpenAI publishes no languages for them: they have none here.
 //! - Speech to text: `POST /v1/audio/transcriptions`, a multipart form with the turn as a 16-bit WAV at 16 kHz, the
 //!   model and `response_format: json`; the language goes in the field the spec gives its request (`language`), as its
 //!   primary subtag; for a model the spec's `chunking_strategy` names as taking it (`gpt-4o-transcribe-diarize`, which
 //!   requires it past 30 seconds), a turn longer than 30 seconds asks the provider to cut it, `chunking_strategy:
 //!   auto`; no other model is sent it. The transcript is the answer's `text`.
-//! - Text to speech: `POST /v1/audio/speech`, JSON with the model, the text, the voice and the speed (within the spec's
-//!   range), answered as `pcm`: 16-bit mono samples at 24 kHz, as OpenAI's text-to-speech guide gives that format. The
-//!   model speaks the text's language, and its request takes none.
 //!
 //! Streaming is not used (sidevoice-engine#35).
 
 use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::api::{self, Form};
 use super::facts::{self, Facts, ModelFacts};
 use super::registry::ProviderFactory;
 use super::{Adapter, Api, ProviderSpec, RemoteModelInfo};
-use crate::backend::{BackendModel, SttModel, TtsModel};
+use crate::backend::{BackendModel, SttModel};
 use crate::capability::STT_RATE;
 use crate::catalog::{Capability, Voice};
 use crate::host::HttpRequest;
@@ -40,9 +35,6 @@ mod tests;
 
 /// Where OpenAI's API is.
 const API: &str = "https://api.openai.com/v1";
-
-/// The rate of what `/v1/audio/speech` answers as `pcm`.
-const SPEECH_RATE: u32 = 24_000;
 
 /// How long a turn is, in seconds, past which a transcription asks the provider to cut it (its `chunking_strategy`):
 /// the spec's own description of that field makes it required past 30 seconds for `gpt-4o-transcribe-diarize`, and a
@@ -82,17 +74,6 @@ impl Adapter for OpenAi {
 
     fn facts(&self, spec: &Value) -> Result<Facts> {
         let transcription = facts::schema(spec, "CreateTranscriptionRequest")?;
-        let speech = facts::schema(spec, "CreateSpeechRequest")?;
-        let formats = facts::strings(spec, &speech["properties"]["response_format"]);
-        if !formats.iter().any(|format| format == "pcm") {
-            return Err(facts::unreadable());
-        }
-        // What a request takes: the field its language goes in, and its speed range, where it takes either.
-        let rules = |request: &Value| {
-            let language = request["properties"].get("language").map(|_| "language");
-            let speed = facts::range(spec, &request["properties"]["speed"]);
-            ModelFacts::new("", language, speed)
-        };
         // The models the spec's `chunking_strategy` says take it (by name, in its description: the diarization model,
         // which requires it past 30 seconds), and the value that lets the provider cut a turn itself (`auto`). No other
         // model is sent it: `whisper-1` is not said to take it.
@@ -111,31 +92,24 @@ impl Adapter for OpenAi {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let models = |request: &Value| -> Result<Vec<ModelFacts>> {
-            let ids = facts::strings(spec, &request["properties"]["model"]);
-            if ids.is_empty() {
-                return Err(facts::unreadable());
-            }
-            let rules = rules(request);
-            Ok(ids
-                .iter()
-                .map(|id| ModelFacts {
-                    model: id.clone(),
-                    chunking: auto.clone().filter(|_| chunked.contains(id)),
-                    ..rules.clone()
-                })
-                .collect())
-        };
-        let voices = facts::strings(spec, &speech["properties"]["voice"]);
-        if voices.is_empty() {
+        let ids = facts::strings(spec, &transcription["properties"]["model"]);
+        if ids.is_empty() {
             return Err(facts::unreadable());
         }
+        let language = transcription["properties"]
+            .get("language")
+            .map(|_| "language");
         Ok(Facts {
-            speech_to_text: models(transcription)?,
-            text_to_speech: models(speech)?,
-            transcription: rules(transcription),
-            speech: rules(speech),
-            voices,
+            speech_to_text: ids
+                .iter()
+                .map(|id| ModelFacts {
+                    chunking: auto.clone().filter(|_| chunked.contains(id)),
+                    ..ModelFacts::new(id, language, None)
+                })
+                .collect(),
+            text_to_speech: Vec::new(),
+            transcription: ModelFacts::new("", language, None),
+            speech: ModelFacts::new("", None, None),
         })
     }
 
@@ -165,18 +139,9 @@ impl Adapter for OpenAi {
             .collect())
     }
 
-    /// The spec's voices: no call.
-    async fn voices(&self, _api: &Api, facts: &Facts) -> Result<Vec<Voice>> {
-        Ok(facts
-            .voices
-            .iter()
-            .map(|id| Voice {
-                id: id.clone(),
-                name: None,
-                languages: Vec::new(),
-                gender: None,
-            })
-            .collect())
+    /// None: no model of its speaks.
+    async fn voices(&self, _api: &Api, _facts: &Facts) -> Result<Vec<Voice>> {
+        Ok(Vec::new())
     }
 
     fn open(
@@ -185,19 +150,11 @@ impl Adapter for OpenAi {
         model: &RemoteModelInfo,
         facts: &Facts,
     ) -> Result<Box<dyn BackendModel>> {
-        let capability = *model
-            .capabilities
-            .first()
-            .ok_or(Error::new("unsupported-model"))?;
-        let facts = facts.of(capability, &model.id);
-        Ok(match capability {
-            Capability::Stt => Box::new(Transcriber { api, facts }),
-            _ => Box::new(Speaker {
-                api,
-                facts,
-                voices: model.voices.iter().map(|voice| voice.id.clone()).collect(),
-            }),
-        })
+        if !model.capabilities.contains(&Capability::Stt) {
+            return Err(Error::new("unsupported-model"));
+        }
+        let facts = facts.of(Capability::Stt, &model.id);
+        Ok(Box::new(Transcriber { api, facts }))
     }
 }
 
@@ -237,63 +194,5 @@ impl SttModel for Transcriber {
         request.body = body;
         let answer = self.api.call(request, "transcription-failed").await?;
         api::text(&answer, "text", "transcription-failed")
-    }
-}
-
-/// A text-to-speech model of OpenAI's, what its spec says of it, and its voices.
-struct Speaker {
-    api: Api,
-    facts: ModelFacts,
-    voices: Vec<String>,
-}
-
-impl BackendModel for Speaker {
-    fn as_tts(&mut self) -> Option<&mut dyn TtsModel> {
-        Some(self)
-    }
-}
-
-#[cfg_attr(native, async_trait)]
-#[cfg_attr(web, async_trait(?Send))]
-impl TtsModel for Speaker {
-    fn voices(&self) -> Vec<String> {
-        self.voices.clone()
-    }
-
-    fn sample_rate(&self) -> u32 {
-        SPEECH_RATE
-    }
-
-    /// Fails with `unknown-voice` for a voice the spec does not list, `speech-failed`, and the remote codes.
-    async fn speak(
-        &mut self,
-        text: &str,
-        voice: &Voice,
-        language: Option<&str>,
-        speed: f32,
-    ) -> Result<Vec<f32>> {
-        if !self.voices.contains(&voice.id) {
-            return Err(Error::new("unknown-voice"));
-        }
-        let key = self.api.key().await?;
-        let mut body = json!({
-            "model": self.facts.model,
-            "input": text,
-            "voice": voice.id,
-            "response_format": "pcm",
-        });
-        if let Some(speed) = self.facts.speed(speed) {
-            body["speed"] = speed.into();
-        }
-        if let (Some(field), Some(language)) = (&self.facts.language, language) {
-            body[field] = api::primary_subtag(language).into();
-        }
-        let mut request = request("POST", format!("{API}/audio/speech"), &key);
-        request
-            .headers
-            .push(("Content-Type".into(), "application/json".into()));
-        request.body = body.to_string().into_bytes();
-        let answer = self.api.call(request, "speech-failed").await?;
-        Ok(api::pcm16(&answer))
     }
 }

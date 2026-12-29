@@ -1,6 +1,6 @@
 //! What a provider's API does not say about its models, as its official OpenAPI spec says it: which models are speech
-//! to text and which text to speech where the API does not say it, the request field a call's language goes in, the
-//! speed range, and the voices when the spec fixes them. The spec enriches a model the provider lists; it does not
+//! to text and which text to speech where the API does not say it, the request field a call's language goes in and
+//! the speed range. The spec enriches a model the provider lists; it does not
 //! decide that it exists. A model the spec has no request of its own for follows its kind's general request: a
 //! parameter is offered only where that request takes it. Each provider derives its facts from its spec at run time
 //! (`Adapter::facts`), with the readers here; the engine keeps them with the provider's listing. Nothing about a remote
@@ -22,9 +22,6 @@ pub(crate) struct Facts {
     pub(crate) transcription: ModelFacts,
     /// What the general text-to-speech request takes, for a model with no facts of its own (its `model` is empty).
     pub(crate) speech: ModelFacts,
-    /// The voices every text-to-speech model of the provider takes, when the spec fixes them (OpenAI's); empty for a
-    /// provider whose voices are the account's, listed live (ElevenLabs').
-    pub(crate) voices: Vec<String>,
 }
 
 /// One model's facts.

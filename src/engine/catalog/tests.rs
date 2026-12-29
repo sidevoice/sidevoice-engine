@@ -66,7 +66,7 @@ fn a_provider_is_a_catalogue_whose_model_transcribes_like_a_local_one() {
     remote.answer(
         "https://api.openai.com/v1/models",
         200,
-        br#"{"data": [{"id": "gpt-4o-transcribe"}]}"#,
+        br#"{"data": [{"id": "gpt-4o-transcribe"}, {"id": "gpt-4o-mini-tts"}]}"#,
     );
     remote.answer(
         "https://api.openai.com/v1/audio/transcriptions",
@@ -114,8 +114,11 @@ fn a_provider_is_a_catalogue_whose_model_transcribes_like_a_local_one() {
         .count();
     assert_eq!(spec_reads, 1, "the spec read once, with the listing");
 
-    let absent = block_on(openai.load("whisper-1", &|_| {}, &Cancel::new())).map(drop);
-    assert_eq!(absent.map_err(|e| e.code), Err("model-not-found"));
+    // One the key does not list, and one of OpenAI's that speak, which are not offered.
+    for id in ["whisper-1", "gpt-4o-mini-tts"] {
+        let absent = block_on(openai.load(id, &|_| {}, &Cancel::new())).map(drop);
+        assert_eq!(absent.map_err(|e| e.code), Err("model-not-found"), "{id}");
+    }
 }
 
 #[test]
