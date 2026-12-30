@@ -153,7 +153,8 @@ let smart_turn = engine.load("smart-turn-v3.2", None, &|_| {}, &cancel).await?;
 let p = smart_turn.as_end_of_turn().expect("end of turn").probability(&turn_so_far, 48_000).await?; // P(complete)
 ```
 
-- **The local catalogue's `models`** (`Engine::local_catalog().models()`, each a `LocalModelInfo`) lists every model of the catalogue with its catalogue data, whether it is installed, when it was last loaded,
+- **The local catalogue's `models`** (`Engine::local_catalog().models()`, each a `LocalModelInfo`) lists every model of the catalogue with its catalogue data (its licence, and its `author` and `source` for credits, among
+  it; no `author` where no source says who made it), whether it is installed, when it was last loaded,
   every build ranked (those that run here first; each with its backend, the accelerator it would use and that
   accelerator's class (`ModelBuild::accelerator_class()`; `acceleratorClass` on the web: `"gpu"`, `"neural-engine"`,
   `"cpu"`), its precision, what it downloads, its memory, whether it runs here and why not, whether it is
@@ -575,12 +576,14 @@ cargo xtask web-e2e [DIR]
 ```
 
 The catalogue of models is data too: one file per family in `catalog/families/<family>.json`, compiled in
-(`BundledCatalog`), three levels deep. A family has its `id`, the `architecture` its loader runs and its `source`, and,
+(`BundledCatalog`), three levels deep. A family has its `id`, the `architecture` its loader runs, its `author` (who made its models, by the name their own
+card or repository gives, for credits; always there, `null` where no source says it, never a guess) and its `source`, and,
 for text to speech, the `speed` its models take (`min` and `max`, both required, with the pinned `source` that states
 them, or, where no source publishes a range, `decided_by` who chose it and why, with the `source` that the model takes a
 speed at all; a family with none takes no speed); a
 model, its `id`, `capabilities` (`stt`, `tts`, `vad`, `end-of-turn`), `parameters_m`, `languages` (none for a model that hears no
-language in particular, as a voice activity detector) and `license`; a build, its `id`, the
+language in particular, as a voice activity detector) and `license`, and its own `author` and `source` when they are not
+its family's (Distil-Whisper's model among OpenAI's; left out otherwise, never `null`); a build, its `id`, the
 `backend` that runs it, its `precision` (the format's own name for it, as the backend uses it: informational),
 `requires` (hard constraints only, and optional: the only `accelerators` it
 can take, WebGPU features, the WebAssembly cap), its `memory` (`mb`, with the `source` of the figure, `estimated`,

@@ -69,10 +69,14 @@ export interface ModelInfo {
   id: string; capabilities: ("stt" | "tts" | "vad" | "end-of-turn")[]; languages: string[];
   voices: Voice[]; speed?: SpeedRange;
 }
-/** A model of the local catalogue: its family, size, licence, builds ranked, what is installed and when it was
- * last loaded. */
+/** A model of the local catalogue: its family, size, licence, who made it, where it comes from, builds ranked, what is
+ * installed and when it was last loaded. */
 export interface LocalModelInfo extends ModelInfo {
   family: string; parametersM: number; license: string; installed: boolean;
+  /** Who made it, by the name its own card or repository gives, for credits: show it as it is. Absent when no source says. */
+  author?: string;
+  /** Its original publisher's page. */
+  source: string;
   /** When it was last loaded, in milliseconds since the epoch; absent when it is not installed or not loaded since. */
   lastUsedAt?: number;
   builds: ModelBuild[]; recommendedBuild?: string;

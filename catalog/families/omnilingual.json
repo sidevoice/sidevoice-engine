@@ -1,6 +1,7 @@
 {
   "id": "omnilingual",
   "architecture": "wav2vec2-ctc",
+  "author": "Meta",
   "source": "https://github.com/facebookresearch/omnilingual-asr",
   "models": [
     {

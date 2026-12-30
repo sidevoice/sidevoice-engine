@@ -1,6 +1,7 @@
 {
   "id": "supertonic",
   "architecture": "supertonic",
+  "author": "Supertone",
   "source": "https://huggingface.co/Supertone/supertonic-3",
   "speed": {
     "min": 0.9,
@@ -489,6 +490,7 @@
     },
     {
       "id": "supertonic-2",
+      "source": "https://huggingface.co/Supertone/supertonic-2",
       "capabilities": [
         "tts"
       ],

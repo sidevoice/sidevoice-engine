@@ -1,6 +1,7 @@
 {
   "id": "canary",
   "architecture": "canary",
+  "author": "NVIDIA",
   "source": "https://huggingface.co/nvidia/canary-180m-flash",
   "models": [
     {

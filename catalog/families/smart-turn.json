@@ -1,6 +1,7 @@
 {
   "id": "smart-turn",
   "architecture": "smart-turn",
+  "author": "Daily",
   "source": "https://github.com/pipecat-ai/smart-turn",
   "models": [
     {

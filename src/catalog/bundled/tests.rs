@@ -90,6 +90,7 @@ fn family_with(edit: impl FnOnce(&mut serde_json::Value)) -> Result<(), String> 
     let mut family = serde_json::json!({
         "id": "f",
         "architecture": "f",
+        "author": "F",
         "source": "https://example.com",
         "models": [{
             "id": "m",
@@ -139,6 +140,16 @@ fn a_family_file_is_read_strictly() {
         Ok(())
     );
 
+    // An author no source states is said to be missing, in the file; a model may have its own, and its own page.
+    assert_eq!(
+        family_with(|family| {
+            family["author"] = serde_json::Value::Null;
+            family["models"][0]["author"] = "M".into();
+            family["models"][0]["source"] = "https://example.com/m".into();
+        }),
+        Ok(())
+    );
+
     let fails = |what: &str, edit: &dyn Fn(&mut serde_json::Value)| {
         let error = family_with(edit).expect_err(what);
         assert!(error.starts_with("f.json: "), "{what}: {error}");
@@ -166,6 +177,15 @@ fn a_family_file_is_read_strictly() {
             .as_object_mut()
             .expect("a family")
             .remove("architecture");
+    });
+    fails("an author left out", &|family| {
+        family.as_object_mut().expect("a family").remove("author");
+    });
+    fails("a model's author that is null", &|family| {
+        family["models"][0]["author"] = serde_json::Value::Null;
+    });
+    fails("a model's source that is null", &|family| {
+        family["models"][0]["source"] = serde_json::Value::Null;
     });
     fails("a missing model key", &|family| {
         family["models"][0]

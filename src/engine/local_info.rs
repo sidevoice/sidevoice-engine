@@ -7,7 +7,7 @@ use crate::host::{Accelerator, AcceleratorClass};
 use crate::resolver::Reason;
 
 /// A model of the local catalogue, here: what [`ModelInfo`](crate::ModelInfo) says of every model, and the local
-/// specifics (its family, size, licence, builds, what is installed and when it was last loaded).
+/// specifics (its family, size, licence, author, source, builds, what is installed and when it was last loaded).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalModelInfo {
     /// Its stable id: what [`Engine::install`](crate::Engine::install) and [`Engine::load`](crate::Engine::load) take.
@@ -22,6 +22,11 @@ pub struct LocalModelInfo {
     pub languages: Vec<String>,
     /// Its licence, as an SPDX id.
     pub license: String,
+    /// Who made it, by the name its own card or repository gives, for credits: shown as it is. `None` when no source
+    /// says.
+    pub author: Option<String>,
+    /// Where it comes from: its original publisher's page.
+    pub source: String,
     /// Its voices, as the catalogue declares them (a text-to-speech model whose source declares them).
     pub voices: Vec<Voice>,
     /// The speeds it takes, as its family declares them; `None`, it takes no speed.
