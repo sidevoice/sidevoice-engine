@@ -136,28 +136,49 @@ fn a_vad_output_has_its_frames_and_typed_events() {
     );
 }
 
-#[wasm_bindgen_test]
-fn a_local_model_says_when_it_was_last_loaded_only_when_it_is_known() {
-    let mut ear = LocalModelInfo {
+fn ear() -> LocalModelInfo {
+    LocalModelInfo {
         id: "ear".into(),
         family: "fake".into(),
         capabilities: vec![Capability::Stt],
         parameters_m: 1,
         languages: vec!["en".into()],
         license: "MIT".into(),
+        author: None,
+        source: "https://example.com/ear".into(),
         voices: Vec::new(),
         speed: None,
         installed: true,
         last_used_at: Some(1_760_000_000_123),
         builds: Vec::new(),
         recommended_build: None,
-    };
+    }
+}
+
+#[wasm_bindgen_test]
+fn a_local_model_says_when_it_was_last_loaded_only_when_it_is_known() {
+    let mut ear = ear();
     assert_eq!(
         get(&model(&ear), "lastUsedAt").as_f64(),
         Some(1_760_000_000_123.0)
     );
     ear.last_used_at = None;
     assert!(!Reflect::has(&model(&ear), &"lastUsedAt".into()).unwrap());
+}
+
+#[wasm_bindgen_test]
+fn a_local_model_says_where_it_comes_from_and_who_made_it_only_when_it_is_known() {
+    let mut ear = ear();
+    assert_eq!(
+        get(&model(&ear), "source").as_string().as_deref(),
+        Some("https://example.com/ear")
+    );
+    assert!(!Reflect::has(&model(&ear), &"author".into()).unwrap());
+    ear.author = Some("Ear Labs".into());
+    assert_eq!(
+        get(&model(&ear), "author").as_string().as_deref(),
+        Some("Ear Labs")
+    );
 }
 
 #[wasm_bindgen_test]

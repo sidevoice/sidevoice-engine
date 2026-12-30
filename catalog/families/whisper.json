@@ -1,6 +1,7 @@
 {
   "id": "whisper",
   "architecture": "whisper",
+  "author": "OpenAI",
   "source": "https://github.com/openai/whisper",
   "models": [
     {
@@ -1836,6 +1837,8 @@
     },
     {
       "id": "whisper-distil-large-v3.5",
+      "author": "Distil-Whisper",
+      "source": "https://huggingface.co/distil-whisper/distil-large-v3.5",
       "capabilities": [
         "stt"
       ],

@@ -1,6 +1,7 @@
 {
   "id": "piper",
   "architecture": "vits",
+  "author": null,
   "source": "https://github.com/rhasspy/piper",
   "speed": {
     "min": 0.5,
@@ -11,6 +12,7 @@
   "models": [
     {
       "id": "piper-es_ES-carlfm-x_low",
+      "source": "https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/es/es_ES/carlfm/x_low/MODEL_CARD",
       "capabilities": [
         "tts"
       ],
@@ -60,6 +62,8 @@
     },
     {
       "id": "piper-en_US-ljspeech-medium",
+      "author": "Bryce Beattie",
+      "source": "https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/en/en_US/ljspeech/medium/MODEL_CARD",
       "capabilities": [
         "tts"
       ],

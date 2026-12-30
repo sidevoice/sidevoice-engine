@@ -1,6 +1,7 @@
 {
   "id": "fastconformer",
   "architecture": "nemo-transducer",
+  "author": "NVIDIA",
   "source": "https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc",
   "models": [
     {

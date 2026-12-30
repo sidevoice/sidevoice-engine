@@ -1,6 +1,7 @@
 {
   "id": "qwen3-asr",
   "architecture": "qwen3-asr",
+  "author": "Qwen",
   "source": "https://github.com/QwenLM/Qwen3-ASR",
   "models": [
     {

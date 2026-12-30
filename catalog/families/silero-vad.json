@@ -1,6 +1,7 @@
 {
   "id": "silero-vad",
   "architecture": "silero-vad",
+  "author": "Silero Team",
   "source": "https://github.com/snakers4/silero-vad",
   "models": [
     {

@@ -1,6 +1,7 @@
 {
   "id": "parakeet",
   "architecture": "nemo-transducer",
+  "author": "NVIDIA",
   "source": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
   "models": [
     {
@@ -102,6 +103,7 @@
     },
     {
       "id": "parakeet-tdt-0.6b-v2",
+      "source": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2",
       "capabilities": [
         "stt"
       ],
@@ -151,6 +153,8 @@
     },
     {
       "id": "parakeet-tdt_ctc-110m",
+      "author": "NVIDIA, Suno.ai",
+      "source": "https://huggingface.co/nvidia/parakeet-tdt_ctc-110m",
       "capabilities": [
         "stt"
       ],
@@ -208,6 +212,8 @@
     },
     {
       "id": "parakeet-ultra",
+      "author": "Moondream",
+      "source": "https://huggingface.co/moondream/parakeet-ultra",
       "capabilities": [
         "stt"
       ],

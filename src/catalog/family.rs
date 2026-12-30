@@ -11,7 +11,13 @@ pub struct Family {
     pub id: String,
     /// The loader a backend runs its models with: "whisper", "kokoro", ...
     pub architecture: String,
-    /// Where the family comes from: its original publisher's page.
+    /// Who made its models, by the name their own card or repository gives (for credits: shown as it is, never
+    /// translated). Every family's file says it: `null` where no source does, never a guess. A model somebody else made
+    /// says its own ([`ModelEntry::author`]).
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub author: Option<String>,
+    /// Where the family comes from: its original publisher's page. A model with a page of its own says it
+    /// ([`ModelEntry::source`]).
     pub source: String,
     /// For a text-to-speech family, the speeds its models take, with the provenance of that range; absent, they take no
     /// speed.

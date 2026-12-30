@@ -19,6 +19,12 @@ pub use voice::{Gender, Voice};
 pub struct ModelEntry {
     /// Its stable id: "whisper-small", "kokoro-82m-v0.19", ... The app translates what it shows from it.
     pub id: String,
+    /// Who made it, when it is not its family's author (Distil-Whisper's model, among OpenAI's).
+    #[serde(default)]
+    pub author: Option<String>,
+    /// Its original publisher's page, when it is not its family's.
+    #[serde(default)]
+    pub source: Option<String>,
     /// What it can do.
     pub capabilities: Vec<Capability>,
     /// Its size, in millions of parameters.

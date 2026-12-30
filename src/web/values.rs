@@ -13,8 +13,8 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-/// `{ id, family, capabilities, parametersM, languages, license, voices, speed?, installed, lastUsedAt?, builds,
-/// recommendedBuild? }`.
+/// `{ id, family, capabilities, parametersM, languages, license, author?, source, voices, speed?, installed,
+/// lastUsedAt?, builds, recommendedBuild? }`.
 pub(super) fn model(model: &LocalModelInfo) -> JsValue {
     let capabilities: Array = model
         .capabilities
@@ -28,6 +28,8 @@ pub(super) fn model(model: &LocalModelInfo) -> JsValue {
         ("parametersM", Some(model.parameters_m.into())),
         ("languages", Some(strings(&model.languages))),
         ("license", Some(model.license.as_str().into())),
+        ("author", model.author.as_deref().map(JsValue::from)),
+        ("source", Some(model.source.as_str().into())),
         (
             "voices",
             Some(model.voices.iter().map(voice).collect::<Array>().into()),

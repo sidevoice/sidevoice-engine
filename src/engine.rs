@@ -182,6 +182,8 @@ impl Engine {
                 parameters_m: entry.parameters_m,
                 languages: entry.languages.clone(),
                 license: entry.license.clone(),
+                author: entry.author.as_ref().or(family.author.as_ref()).cloned(),
+                source: entry.source.as_ref().unwrap_or(&family.source).clone(),
                 voices: entry.voices.clone(),
                 speed: family_speed.as_ref().map(FamilySpeed::range),
                 installed,

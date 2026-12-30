@@ -792,6 +792,42 @@ fn when_a_model_was_last_loaded_is_kept_in_the_hosts_storage_for_the_next_engine
     assert_eq!(next.last_used("ear"), Some(1_760_000_000_123));
 }
 
+/// The bundled catalogue's, as listed: for credits.
+#[test]
+fn each_model_says_who_made_it_and_where_it_comes_from_its_own_over_its_familys() {
+    let engine = Engine::new(Box::new(FakeHost), vec![Box::new(BundledCatalog)]).expect("engine");
+    let models = block_on(engine.models()).expect("models");
+    let credit = |id: &str| {
+        let model = models.iter().find(|m| m.id == id).expect(id);
+        (model.author.as_deref(), model.source.as_str())
+    };
+    assert_eq!(
+        credit("whisper-base"),
+        (Some("OpenAI"), "https://github.com/openai/whisper")
+    );
+    assert_eq!(
+        credit("whisper-distil-large-v3.5"),
+        (
+            Some("Distil-Whisper"),
+            "https://huggingface.co/distil-whisper/distil-large-v3.5"
+        )
+    );
+    // Its own page, its family's author.
+    assert_eq!(
+        credit("supertonic-2"),
+        (
+            Some("Supertone"),
+            "https://huggingface.co/Supertone/supertonic-2"
+        )
+    );
+    // No source says who made this voice.
+    assert_eq!(credit("piper-es_ES-carlfm-x_low").0, None);
+    for model in &models {
+        assert!(model.source.starts_with("https://"), "{}", model.id);
+        assert_ne!(model.author.as_deref(), Some(""), "{}", model.id);
+    }
+}
+
 #[test]
 fn the_listing_says_when_only_for_installed_models() {
     let host = served();

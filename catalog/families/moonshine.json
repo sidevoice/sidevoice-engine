@@ -1,6 +1,7 @@
 {
   "id": "moonshine",
   "architecture": "moonshine",
+  "author": "Moonshine AI",
   "source": "https://github.com/moonshine-ai/moonshine",
   "models": [
     {

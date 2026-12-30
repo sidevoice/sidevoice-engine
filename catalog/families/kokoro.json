@@ -1,6 +1,7 @@
 {
   "id": "kokoro",
   "architecture": "kokoro",
+  "author": "hexgrad",
   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
   "speed": {
     "min": 0.5,

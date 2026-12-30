@@ -816,6 +816,8 @@ pub(crate) fn build(id: &str, backend: &str, memory_mb: u32) -> BuildEntry {
 pub(crate) fn model(id: &str, capability: Capability, builds: Vec<BuildEntry>) -> ModelEntry {
     ModelEntry {
         id: id.to_owned(),
+        author: None,
+        source: None,
         capabilities: vec![capability],
         parameters_m: 1,
         languages: vec!["en".to_owned()],
@@ -831,6 +833,7 @@ pub(crate) fn family(id: &str, models: Vec<ModelEntry>) -> Family {
     Family {
         id: id.to_owned(),
         architecture: id.to_owned(),
+        author: Some(format!("{id}'s maker")),
         source: format!("https://example.com/{id}"),
         speed: None,
         models,
