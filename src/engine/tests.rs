@@ -820,8 +820,13 @@ fn each_model_says_who_made_it_and_where_it_comes_from_its_own_over_its_familys(
             "https://huggingface.co/Supertone/supertonic-2"
         )
     );
-    // No source says who made this voice.
-    assert_eq!(credit("piper-es_ES-carlfm-x_low").0, None);
+    // No source says who made this voice; a new model without an author has to be added here on purpose.
+    let authorless: Vec<_> = models
+        .iter()
+        .filter(|model| model.author.is_none())
+        .map(|model| model.id.as_str())
+        .collect();
+    assert_eq!(authorless, ["piper-es_ES-carlfm-x_low"]);
     for model in &models {
         assert!(model.source.starts_with("https://"), "{}", model.id);
         assert_ne!(model.author.as_deref(), Some(""), "{}", model.id);

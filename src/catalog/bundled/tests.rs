@@ -181,6 +181,12 @@ fn a_family_file_is_read_strictly() {
     fails("an author left out", &|family| {
         family.as_object_mut().expect("a family").remove("author");
     });
+    fails("a model's author that is null", &|family| {
+        family["models"][0]["author"] = serde_json::Value::Null;
+    });
+    fails("a model's source that is null", &|family| {
+        family["models"][0]["source"] = serde_json::Value::Null;
+    });
     fails("a missing model key", &|family| {
         family["models"][0]
             .as_object_mut()

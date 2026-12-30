@@ -583,7 +583,7 @@ them, or, where no source publishes a range, `decided_by` who chose it and why, 
 speed at all; a family with none takes no speed); a
 model, its `id`, `capabilities` (`stt`, `tts`, `vad`, `end-of-turn`), `parameters_m`, `languages` (none for a model that hears no
 language in particular, as a voice activity detector) and `license`, and its own `author` and `source` when they are not
-its family's (Distil-Whisper's model among OpenAI's); a build, its `id`, the
+its family's (Distil-Whisper's model among OpenAI's; left out otherwise, never `null`); a build, its `id`, the
 `backend` that runs it, its `precision` (the format's own name for it, as the backend uses it: informational),
 `requires` (hard constraints only, and optional: the only `accelerators` it
 can take, WebGPU features, the WebAssembly cap), its `memory` (`mb`, with the `source` of the figure, `estimated`,

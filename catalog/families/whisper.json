@@ -1196,7 +1196,7 @@
         "yue"
       ],
       "languages_source": "https://raw.githubusercontent.com/openai/whisper/86098128c0b4f24f0e2aa2994de830614b474227/whisper/tokenizer.py",
-      "license": "Apache-2.0",
+      "license": "MIT",
       "builds": [
         {
           "id": "whisper-medium/sherpa-onnx-int8",
@@ -1360,7 +1360,7 @@
         "yue"
       ],
       "languages_source": "https://raw.githubusercontent.com/openai/whisper/86098128c0b4f24f0e2aa2994de830614b474227/whisper/tokenizer.py",
-      "license": "Apache-2.0",
+      "license": "MIT",
       "builds": [
         {
           "id": "whisper-large-v3/sherpa-onnx-int8",

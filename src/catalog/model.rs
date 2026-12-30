@@ -1,7 +1,7 @@
 //! A model of the catalogue, with every build of it; inside, `capability` (what a model can do) and `build` (one way
 //! to run it).
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 mod build;
 mod capability;
@@ -19,11 +19,12 @@ pub use voice::{Gender, Voice};
 pub struct ModelEntry {
     /// Its stable id: "whisper-small", "kokoro-82m-v0.19", ... The app translates what it shows from it.
     pub id: String,
-    /// Who made it, when it is not its family's author (Distil-Whisper's model, among OpenAI's).
-    #[serde(default)]
+    /// Who made it, when it is not its family's author (Distil-Whisper's model, among OpenAI's). Left out, it is the family's;
+    /// `null` is refused, since it would read as unknown and give the family's.
+    #[serde(default, deserialize_with = "stated")]
     pub author: Option<String>,
-    /// Its original publisher's page, when it is not its family's.
-    #[serde(default)]
+    /// Its original publisher's page, when it is not its family's (left out; never `null`).
+    #[serde(default, deserialize_with = "stated")]
     pub source: Option<String>,
     /// What it can do.
     pub capabilities: Vec<Capability>,
@@ -44,4 +45,9 @@ pub struct ModelEntry {
     pub license: String,
     /// Every way to run it, in no particular order: which one fits best here is the resolver's to rank.
     pub builds: Vec<BuildEntry>,
+}
+
+/// A key that may be left out but, once there, has a value: never `null`.
+fn stated<'de, D: Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(value).map(Some)
 }
