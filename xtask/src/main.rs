@@ -2,6 +2,7 @@
 //! `cargo`, `wasm-bindgen`, `npm`, `node` and `gh` from the `PATH`. The wasm32 tests need no xtask: `cargo test
 //! --target wasm32-unknown-unknown --lib` (its runner is set in `.cargo/config.toml`).
 //!
+//! - `audit`: every Cargo.lock against the RustSec advisory database (xtask/src/audit.rs).
 //! - `platform-guard`: fails on any OS-specific Rust outside platform modules.
 //! - `npm`: the npm package `@sidevoice/engine` packed into `target/npm/` (xtask/src/npm.rs).
 //! - `npm-smoke`: that tarball installed as a consumer installs it, and run in Node.
@@ -38,6 +39,7 @@
 #![allow(clippy::disallowed_macros, reason = "the tool's own output")]
 
 mod android;
+mod audit;
 mod catalog;
 mod consumer_check;
 mod e2e;
@@ -64,7 +66,7 @@ use sha2::{Digest, Sha256};
 type Result<T> = std::result::Result<T, String>;
 
 const USAGE: &str =
-    "usage: cargo xtask npm | npm-smoke | manifest DIR [--tag vX.Y.Z] | publish DIR TAG | npm-publish TAG \
+    "usage: cargo xtask audit | npm | npm-smoke | manifest DIR [--tag vX.Y.Z] | publish DIR TAG | npm-publish TAG \
      | pin-catalog [--check] | consumer-check | e2e [DIR] | link-size | remote-live | test-browser | web-e2e [DIR] \
      | sherpa-libs [DIR | --linked | --pin | --check] | android-build [DIR] | ios-build [DIR] \
      | mobile-libs <android|ios> [DIR] | platform-guard";
@@ -73,6 +75,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
+        ["audit"] => audit::check(),
         ["platform-guard"] => platform_guard::check(),
         ["npm"] => npm::package(),
         ["npm-smoke"] => npm::smoke(),

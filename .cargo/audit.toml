@@ -1,0 +1,15 @@
+# Read by `cargo audit` (`cargo xtask audit`, .github/workflows/audit.yml).
+#
+# Each entry was already in the lock files when the check was added (2026-12-30). It is listed so that the check
+# reports what is new; each is left to a dependency update of its own, which removes it from here.
+[advisories]
+ignore = [
+    # zip 2.4.2: fixed in >=9.0.0, an incompatible version.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    # zip 2.4.2: fixed in >=9.0.5, an incompatible version.
+    "RUSTSEC-2026-0548",
+]
